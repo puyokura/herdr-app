@@ -38,44 +38,44 @@ function items(p, git) {
       return [
         ...(inTab
           ? [
-              ["Rename", "pane.rename", { pane: tg.pane }],
-              ["Split right", "pane.split", { direction: "right", pane: tg.pane }],
-              ["Split down", "pane.split", { direction: "down", pane: tg.pane }],
-              ["Zoom", "pane.zoom", { pane: tg.pane }],
+              ["名前の変更", "pane.rename", { pane: tg.pane }],
+              ["右に分割", "pane.split", { direction: "right", pane: tg.pane }],
+              ["下に分割", "pane.split", { direction: "down", pane: tg.pane }],
+              ["ズーム", "pane.zoom", { pane: tg.pane }],
             ]
           : []),
         ...(term
           ? [
               toProgram
-                ? ["Use Herdr right-click menu", "terminal.right_click", { terminal: term.address, to: "menu" }]
-                : ["Send right-clicks to pane", "terminal.right_click", { terminal: term.address, to: "program" }],
+                ? ["Herdr の右クリックメニューを使用", "terminal.right_click", { terminal: term.address, to: "menu" }]
+                : ["右クリックをペインに送信", "terminal.right_click", { terminal: term.address, to: "program" }],
             ]
           : []),
-        ...(parent ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: term.address }]] : []),
-        ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),
+        ...(parent ? [[`${parent.name || parent.address} に戻す`, "terminal.park", { terminal: term.address }]] : []),
+        ...(inTab ? [["ペインを閉じる", "pane.close", { pane: tg.pane }]] : []),
       ];
     }
     case "tab":
       return [
-        ["Rename", "tab.rename", { id: tg.id }],
-        ["New tab", "tab.new", { space: tg.space }],
-        ["Close", "tab.close", { id: tg.id }],
+        ["名前の変更", "tab.rename", { id: tg.id }],
+        ["新しいタブ", "tab.new", { space: tg.space }],
+        ["閉じる", "tab.close", { id: tg.id }],
       ];
     case "space":
       return [
-        ["Rename", "space.rename", { id: tg.id }],
-        ...(git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
-        ...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
-        ["Close", "space.close", { id: tg.id }],
+        ["名前の変更", "space.rename", { id: tg.id }],
+        ...(git ? [["新しいワークツリー", "worktree", { space: tg.id, action: "new" }], ["ワークツリーを開く", "worktree", { space: tg.id, action: "open" }]] : []),
+        ...(git === "linked" ? [["ワークツリーを削除", "worktree", { space: tg.id, action: "remove" }]] : []),
+        ["閉じる", "space.close", { id: tg.id }],
       ];
     default:
       return [
-        ["New space", "space.new", {}],
-        ["Keybinds", "app.help", {}],
-        ["Theme: graphite", "app.theme", { name: "graphite" }],
-        ["Theme: ink", "app.theme", { name: "ink" }],
-        ["Theme: moss", "app.theme", { name: "moss" }],
-        ["Theme: atom one dark", "app.theme", { name: "atom-one-dark" }],
+        ["新しいスペース", "space.new", {}],
+        ["キーバインド", "app.help", {}],
+        ["テーマ: graphite", "app.theme", { name: "graphite" }],
+        ["テーマ: ink", "app.theme", { name: "ink" }],
+        ["テーマ: moss", "app.theme", { name: "moss" }],
+        ["テーマ: atom one dark", "app.theme", { name: "atom-one-dark" }],
       ];
   }
 }

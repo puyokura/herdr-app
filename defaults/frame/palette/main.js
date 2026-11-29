@@ -20,47 +20,51 @@ const ROW_H = 32;
 const HEAD_H = 26;
 const LIST_H = SHOWN * ROW_H;
 const GROUPS = ["Recent", "Tab", "Pane", "Space", "Layout", "Terminal", "Agent", "Window", "Mod", "App"];
+// How a group and a direction read. The keys themselves stay: they match.
+const GROUP_LABELS = { Recent: "履歴", Tab: "タブ", Pane: "ペイン", Space: "スペース", Layout: "レイアウト", Terminal: "ターミナル", Agent: "エージェント", Window: "ウィンドウ", Mod: "Mod", App: "アプリ" };
+const DIR_LABELS = { left: "左", right: "右", up: "上", down: "下" };
+const groupLabel = (group) => GROUP_LABELS[group] ?? group;
 
 // The palette's names for commands: [command, args, group, title, keywords].
 const NAMED = [
-  ["tab.new", {}, "Tab", "New tab", "tab agent new task"],
-  ["mod.open", { name: "picker" }, "Tab", "Go to space or tab…", "switch jump find"],
-  ["tab.rename", {}, "Tab", "Rename tab", "tab"],
-  ["tab.close", {}, "Tab", "Close tab", "tab kill"],
-  ["tab.next", {}, "Tab", "Next tab", "tab"],
-  ["tab.prev", {}, "Tab", "Previous tab", "tab"],
-  ["pane.split", { direction: "right" }, "Pane", "Split right", "vertical"],
-  ["pane.split", { direction: "down" }, "Pane", "Split down", "horizontal"],
-  ["pane.close", {}, "Pane", "Close pane", "kill"],
-  ["pane.zoom", {}, "Pane", "Zoom pane", "maximize fullscreen"],
-  ...["left", "right", "up", "down"].map((d) => ["pane.go", { direction: d }, "Pane", `Focus pane ${d}`, "move go"]),
-  ...["left", "right", "up", "down"].map((d) => ["pane.swap", { direction: d }, "Pane", `Swap pane ${d}`, "move"]),
-  ["space.new", {}, "Space", "New space", "workspace"],
-  ["space.rename", {}, "Space", "Rename space", "workspace"],
-  ["space.close", {}, "Space", "Close space", "workspace kill"],
-  ["space.next", {}, "Space", "Next space", "workspace"],
-  ["space.prev", {}, "Space", "Previous space", "workspace"],
-  ["layout.switch", {}, "Layout", "Next layout", "look switch"],
-  ["layout.reset", {}, "Layout", "Reset layout", "new version default restore herdr's"],
-  ["layout.clone", {}, "Layout", "Duplicate layout", "clone copy customize"],
-  ["mod.clone", {}, "Layout", "Duplicate mod", "clone copy customize"],
-  ["terminal.open", {}, "Terminal", "New terminal", "shell"],
-  ["terminal.copy", {}, "Terminal", "Copy", "clipboard"],
-  ["terminal.paste", {}, "Terminal", "Paste", "clipboard"],
-  ["agent.next", {}, "Agent", "Next agent", ""],
-  ["agent.prev", {}, "Agent", "Previous agent", ""],
-  ["window.minimize", {}, "Window", "Minimize window", ""],
-  ["window.maximize", {}, "Window", "Maximize window", "restore"],
-  ["window.close", {}, "Window", "Close window", "quit"],
-  ["app.settings", {}, "App", "Settings", "preferences options config look font theme sound"],
-  ["app.help", {}, "App", "Keys", "keybindings shortcuts help"],
-  ["app.welcome", {}, "App", "Welcome", "intro start onboarding"],
-  ["app.whats_new", {}, "App", "What's new", "release changes news update"],
-  ["app.reset", {}, "App", "Reset to the default screen", "escape hatch broken restore"],
-  ["app.zoom_in", {}, "App", "Zoom in", "bigger font size"],
-  ["app.zoom_out", {}, "App", "Zoom out", "smaller font size"],
-  ["app.zoom_reset", {}, "App", "Reset zoom", "font size"],
-  ["app.quit", {}, "App", "Quit Herdr", "exit"],
+  ["tab.new", {}, "Tab", "新しいタブ", "tab agent new task タブ エージェント 新規 タスク"],
+  ["mod.open", { name: "picker" }, "Tab", "スペースまたはタブへ移動…", "switch jump find 切り替え ジャンプ 検索"],
+  ["tab.rename", {}, "Tab", "タブの名前を変更", "tab タブ"],
+  ["tab.close", {}, "Tab", "タブを閉じる", "tab kill タブ 終了 閉じる"],
+  ["tab.next", {}, "Tab", "次のタブ", "tab タブ"],
+  ["tab.prev", {}, "Tab", "前のタブ", "tab タブ"],
+  ["pane.split", { direction: "right" }, "Pane", "右に分割", "vertical 垂直 縦分割"],
+  ["pane.split", { direction: "down" }, "Pane", "下に分割", "horizontal 水平 横分割"],
+  ["pane.close", {}, "Pane", "ペインを閉じる", "kill ペイン 終了 閉じる"],
+  ["pane.zoom", {}, "Pane", "ペインをズーム", "maximize fullscreen 最大化 全画面 ズーム"],
+  ...["left", "right", "up", "down"].map((d) => ["pane.go", { direction: d }, "Pane", `${DIR_LABELS[d]}のペインにフォーカス`, "move go 移動"]),
+  ...["left", "right", "up", "down"].map((d) => ["pane.swap", { direction: d }, "Pane", `${DIR_LABELS[d]}のペインと入れ替え`, "move 移動 入れ替え"]),
+  ["space.new", {}, "Space", "新しいスペース", "workspace ワークスペース"],
+  ["space.rename", {}, "Space", "スペースの名前を変更", "workspace ワークスペース"],
+  ["space.close", {}, "Space", "スペースを閉じる", "workspace kill ワークスペース 終了 閉じる"],
+  ["space.next", {}, "Space", "次のスペース", "workspace ワークスペース"],
+  ["space.prev", {}, "Space", "前のスペース", "workspace ワークスペース"],
+  ["layout.switch", {}, "Layout", "次のレイアウト", "look switch 外観 切り替え"],
+  ["layout.reset", {}, "Layout", "レイアウトをリセット", "new version default restore herdr's デフォルト 復元 初期化"],
+  ["layout.clone", {}, "Layout", "レイアウトを複製", "clone copy customize クローン コピー カスタマイズ"],
+  ["mod.clone", {}, "Layout", "Modを複製", "clone copy customize クローン コピー カスタマイズ"],
+  ["terminal.open", {}, "Terminal", "新しいターミナル", "shell シェル 端末"],
+  ["terminal.copy", {}, "Terminal", "コピー", "clipboard クリップボード"],
+  ["terminal.paste", {}, "Terminal", "貼り付け", "clipboard クリップボード ペースト"],
+  ["agent.next", {}, "Agent", "次のエージェント", ""],
+  ["agent.prev", {}, "Agent", "前のエージェント", ""],
+  ["window.minimize", {}, "Window", "ウィンドウを最小化", ""],
+  ["window.maximize", {}, "Window", "ウィンドウを最大化", "restore 元に戻す 復元"],
+  ["window.close", {}, "Window", "ウィンドウを閉じる", "quit 終了"],
+  ["app.settings", {}, "App", "設定", "preferences options config look font theme sound 環境設定 オプション 外観 フォント テーマ サウンド"],
+  ["app.help", {}, "App", "キーバインド一覧", "keybindings shortcuts help ショートカット ヘルプ"],
+  ["app.welcome", {}, "App", "ようこそ", "intro start onboarding 入門 はじめに オンボーディング"],
+  ["app.whats_new", {}, "App", "最新情報", "release changes news update リリース 変更履歴 更新情報"],
+  ["app.reset", {}, "App", "デフォルト画面にリセット", "escape hatch broken restore エスケープハッチ 復元 初期化"],
+  ["app.zoom_in", {}, "App", "拡大", "bigger font size フォントサイズ 拡大"],
+  ["app.zoom_out", {}, "App", "縮小", "smaller font size フォントサイズ 縮小"],
+  ["app.zoom_reset", {}, "App", "ズームをリセット", "font size フォントサイズ"],
+  ["app.quit", {}, "App", "Herdr を終了", "exit 終了 閉じる"],
 ];
 
 // Commands that act on something you point at (ids, terminals): not for a list.
@@ -154,7 +158,7 @@ function entries(mods = []) {
   const shown = layouts();
   for (const l of shown) {
     const t = { main: "Herdr", terminals: "Terminals", win98: "Herdr 98" }[l] ?? l.charAt(0).toUpperCase() + l.slice(1);
-    list.push({ name: "layout.switch", args: { name: l }, group: "Layout", title: `Layout: ${t}`, words: `look ${l}` });
+    list.push({ name: "layout.switch", args: { name: l }, group: "Layout", title: `レイアウト: ${t}`, words: `look ${l}` });
   }
   // `app.theme` sets the half of its theme's lightness, so only the themes
   // that can show now are offered: dark ones in a dark window, light ones in a
@@ -162,7 +166,7 @@ function entries(mods = []) {
   const dark = Boolean(settings().dark);
   for (const { name, light } of themes()) {
     if (Boolean(light) === dark || (name !== shared("layout") && shown.includes(name))) continue;
-    list.push({ name: "app.theme", args: { name }, group: "App", title: `Theme: ${name.replace(/-/g, " ")}`, words: "colors look" });
+    list.push({ name: "app.theme", args: { name }, group: "App", title: `テーマ: ${name.replace(/-/g, " ")}`, words: "colors look" });
   }
   // Anything new in the app shows up too, until it gets a better name here.
   const named = new Set(NAMED.map(([n]) => n));
@@ -235,7 +239,7 @@ function fuzzy(q, text) {
 export default class Palette extends View {
   init(_props, cx) {
     this.query = "";
-    this.input = InputState.new({ placeholder: "Type a command…" });
+    this.input = InputState.new({ placeholder: "コマンドを入力…" });
     this.input.on("change", (_e, cx) => { this.query = this.input.value(); this.at = 0; cx.notify(); });
     this.input.on("submit", () => this.go(this.rows()[this.at]?.e));
     this.input.focus();
@@ -265,7 +269,7 @@ export default class Palette extends View {
     this.close();
     if (e.name === "mod.clone" && !e.args.name) {
       openOverlay({ mod: "prompt", kind: "dialog", width: 380, props: {
-        title: "Duplicate mod", hint: "Mod to copy; creates <name>-copy",
+        title: "Modを複製", hint: "コピーするMod名。<name>-copy が作成されます",
         command: { name: "mod.clone", args: {} },
       } });
     } else {
@@ -352,7 +356,7 @@ export default class Palette extends View {
     const list = [];
     rows.forEach((r, i) => {
       const { head, title, row } = tops[i];
-      if (head && visible(title, row)) list.push(place(h_flex(), title, row).px(14).pb(4).items_end().text_size(11).font_semibold().text_color(t.dim).child(r.head));
+      if (head && visible(title, row)) list.push(place(h_flex(), title, row).px(14).pb(4).items_end().text_size(11).font_semibold().text_color(t.dim).child(groupLabel(r.head)));
       if (!visible(row, row + ROW_H)) return;
       const on = i === this.at;
       const k = keyOf(r.e, bound);
@@ -370,7 +374,7 @@ export default class Palette extends View {
           .hover((s) => s.bg(t.hover))
           .on_click(() => this.go(r.e))
           .child(div().flex_1().min_w(0).child(this.title(t, r.e.title, r.hits, on)))
-          .when(Boolean(this.query), (el) => el.child(div().text_size(11.5).text_color(t.dim).child(r.e.group)))
+          .when(Boolean(this.query), (el) => el.child(div().text_size(11.5).text_color(t.dim).child(groupLabel(r.e.group))))
           .when(Boolean(k), (el) => el.child(key(k))),
       );
     });
@@ -426,7 +430,7 @@ export default class Palette extends View {
                 cx.notify();
               })
               .children(fixed ? list : [v_flex().children(list)])
-          : div().px(16).py(14).text_size(13).text_color(t.dim).child(`Nothing matches "${this.query}". Places are in the picker.`),
+          : div().px(16).py(14).text_size(13).text_color(t.dim).child(`"${this.query}" に一致するコマンドはありません。移動先はピッカーにあります。`),
       );
   }
 }

@@ -129,7 +129,7 @@ export default class MachineAdd extends View {
       try {
         why = r.code === 0 ? null : (JSON.parse(r.stdout || r.stderr).error ?? { message: (r.stderr || r.stdout).trim() });
       } catch {
-        why = { message: (r.stderr || r.stdout || "it didn't answer").trim() };
+        why = { message: (r.stderr || r.stdout || "応答がありませんでした").trim() };
       }
       if (!why) {
         delete this.state[target];
@@ -140,8 +140,8 @@ export default class MachineAdd extends View {
       } else if (["hc_missing", "incompatible", "login_needed", "auth_failed", "host_key"].includes(why.kind) || /password|passphrase|host key|permission denied|login/i.test(why.message ?? "")) {
         const quoted = shellArg(target);
         this.pending.add(target);
-        this.state[target] = `Couldn't add ${target} here: it needs you to answer something (a password, a new host key, or installing herdr-core there). Run \`hc machine add ${quoted}\` in a terminal. \`hc machine --help\` shows the options.`;
-      } else this.state[target] = why.message || "it didn't work";
+        this.state[target] = `${target} をここから追加できませんでした: 入力応答（パスワード、新しいホスト鍵、または接続先への herdr-core のインストール）が必要です。ターミナルで \`hc machine add ${quoted}\` を実行してください。オプションは \`hc machine --help\` で確認できます。`;
+      } else this.state[target] = why.message || "追加に失敗しました";
       await this.refresh();
       cx.notify();
     });
@@ -162,16 +162,16 @@ export default class MachineAdd extends View {
     const command = `sudo loginctl enable-linger -- ${shellArg(m.logout_linger_user ?? "<user>")}`;
     return v_flex().id(`ma-logout-${m.name}`).mx(10).mb(8).p(12).gap(8).rounded(10)
       .bg(t.blocked + "14").border_1().border_color(t.blocked + "40")
-      .child(div().text_size(12.8).font_semibold().text_color(t.foreground).child(`Agents on ${m.name} stop when you disconnect`))
+      .child(div().text_size(12.8).font_semibold().text_color(t.foreground).child(`${m.name} のエージェントは切断時に停止します`))
       .child(div().text_size(12.5).line_height("18px").text_color(t.muted)
-        .child("The server ends your programs when your last login closes, for example when your laptop sleeps."))
-      .child(div().text_size(12.5).text_color(t.muted).child(`Run this on ${m.name} once:`))
+        .child("ノートPCのスリープ時など、最後のログインセッションが閉じられると、サーバーによってプログラムが終了されます。"))
+      .child(div().text_size(12.5).text_color(t.muted).child(`${m.name} で一度だけ以下を実行してください:`))
       .child(h_flex().gap(8).items_center()
         .child(div().flex_1().min_w(0).text_size(12).text_color(t.foreground).child(command))
         .child(div().id(`ma-logout-copy-${m.name}`).px(10).py(4).rounded(6).bg(t.raised).text_color(t.foreground)
           .text_size(12).cursor_pointer().hover(s => s.bg(t.hover))
           .on_click((_e, cx) => { cx.write_to_clipboard(command); this.copiedCommand = command; cx.notify(); })
-          .child(this.copiedCommand === command ? "Copied" : "Copy")));
+          .child(this.copiedCommand === command ? "コピー完了" : "コピー")));
   }
 
   macCard(t, target) {
@@ -185,13 +185,13 @@ export default class MachineAdd extends View {
       .bg(t.blocked + "14")
       .border_1()
       .border_color(t.blocked + "40")
-      .child(div().text_size(12.8).font_semibold().text_color(t.foreground).child(`${mac.name} is a Mac: allow its folders once`))
+      .child(div().text_size(12.8).font_semibold().text_color(t.foreground).child(`${mac.name} はMacです: フォルダーへのアクセスを一度許可してください`))
       .child(
         div()
           .text_size(12.5)
           .line_height("18px")
           .text_color(t.muted)
-          .child("macOS asks on the Mac's own screen before an agent reads Desktop, Documents or Downloads, and waits until someone answers. Give herdr-core Full Disk Access there and it never asks again: in the list, press + and pick this file:"),
+          .child("macOSではエージェントがデスクトップ、書類、ダウンロードを読み取る前にMac自身の画面で確認ダイアログが表示され、応答があるまで待機します。Mac側で herdr-core に「フルディスクアクセス」を付与すると次回以降は確認されなくなります: リスト内の「+」を押し、このファイルを選択してください:"),
       )
       .child(div().px(8).py(4).rounded(6).bg(t.background).border_1().border_color(t.border).text_size(12).text_color(t.foreground).child(mac.core))
       .child(
@@ -217,9 +217,9 @@ export default class MachineAdd extends View {
                 this.opened[target] = true;
                 cx.notify();
               })
-              .child(`Open the setting on ${mac.name}`),
+              .child(`${mac.name} で設定を開く`),
           )
-          .when(Boolean(this.opened[target]), (el) => el.child(div().text_size(12).text_color(t.dim).child("It's open on the Mac's screen."))),
+          .when(Boolean(this.opened[target]), (el) => el.child(div().text_size(12).text_color(t.dim).child("Macの画面で設定を開きました。"))),
       );
   }
 
@@ -240,7 +240,7 @@ export default class MachineAdd extends View {
         .id(`ma-copy-${target}`).px(10).py(4).rounded(6).bg(t.raised).text_color(t.foreground)
         .text_size(12).cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => { cx.write_to_clipboard(command); this.copiedCommand = command; cx.notify(); })
-        .child(this.copiedCommand === command ? "Copied" : "Copy"))));
+        .child(this.copiedCommand === command ? "コピー完了" : "コピー"))));
   }
 
   row(t, target, label, sub) {
@@ -248,9 +248,9 @@ export default class MachineAdd extends View {
     const done = this.isAdded(target);
     const machine = this.added.find(m => m.target === target || m.name === target || m.host === target);
     const right = done
-      ? h_flex().gap(5).items_center().text_size(12).text_color(t.ansi2).child(svg(I("circle-check")).size(13)).child("Added")
+      ? h_flex().gap(5).items_center().text_size(12).text_color(t.ansi2).child(svg(I("circle-check")).size(13)).child("追加済み")
       : st === "adding"
-        ? h_flex().gap(6).items_center().text_size(12).text_color(t.muted).child(svg(I("spinner")).size(12).text_color(t.working).spin(900)).child("Connecting")
+        ? h_flex().gap(6).items_center().text_size(12).text_color(t.muted).child(svg(I("spinner")).size(12).text_color(t.working).spin(900)).child("接続中…")
         : div()
               .id(`ma-add-${target}`)
               .px(10)
@@ -266,7 +266,7 @@ export default class MachineAdd extends View {
               .cursor_pointer()
               .hover((s) => s.bg(t.hover))
               .on_click((_e, cx) => this.add(target, cx))
-              .child("Add");
+              .child("追加");
     const idle = !done && !st;
     return v_flex()
       .flex_none()
@@ -302,16 +302,16 @@ export default class MachineAdd extends View {
       .p(18)
       .bg(t.popover)
       .text_color(t.foreground)
-      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child("Add a machine")).child(div().id("ma-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => this.close()).child("Esc")))
+      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child("マシンを追加")).child(div().id("ma-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => this.close()).child("Esc")))
       .child(
         div()
           .pt(6)
           .text_size(12.8)
           .line_height("19px")
           .text_color(t.muted)
-          .child("A VPS, a Mac mini, a box at home: Herdr reaches it over ssh, and agents there keep running while your laptop sleeps."),
+          .child("VPS、Mac mini、自宅のマシンなど: HerdrはSSH経由で接続し、ノートPCがスリープしている間もエージェントは稼働し続けます。"),
       )
-      .child(div().pt(16).pb(6).text_size(11.5).font_medium().text_color(t.dim).child(hosts.length ? "From your ssh config" : "Your ssh config lists no hosts"))
+      .child(div().pt(16).pb(6).text_size(11.5).font_medium().text_color(t.dim).child(hosts.length ? "SSH設定（~/.ssh/config）から選択" : "SSH設定にホストが見つかりません"))
       .child(
         v_flex()
           .id("ma-hosts")
@@ -321,13 +321,13 @@ export default class MachineAdd extends View {
           .overflow_y_scroll()
           .children(
             this.hosts === null
-              ? [div().px(10).py(8).text_size(12.5).text_color(t.dim).child("Reading ~/.ssh/config…")]
-              : hosts.filter(h => !this.isAdded(h.alias)).map((h) => this.row(t, h.alias, h.alias, [h.user, h.hostname].filter(Boolean).join("@") || (h.aliases.length ? `also ${h.aliases.join(", ")}` : ""))),
+              ? [div().px(10).py(8).text_size(12.5).text_color(t.dim).child("~/.ssh/config を読み込み中…")]
+              : hosts.filter(h => !this.isAdded(h.alias)).map((h) => this.row(t, h.alias, h.alias, [h.user, h.hostname].filter(Boolean).join("@") || (h.aliases.length ? `（別名: ${h.aliases.join(", ")}）` : ""))),
           ),
       )
       .when(this.added.length > 0, el => el.child(v_flex().id("ma-added").max_h(280).min_h(0).overflow_y_scroll()
         .children(this.added.map(m => this.row(t, m.target, m.name, m.target)))))
-      .child(div().pt(14).pb(6).text_size(11.5).font_medium().text_color(t.dim).child("Or type how ssh reaches it"))
+      .child(div().pt(14).pb(6).text_size(11.5).font_medium().text_color(t.dim).child("またはSSH接続先を直接入力"))
       .child(
         h_flex()
           .gap(8)
@@ -360,7 +360,7 @@ export default class MachineAdd extends View {
               .when(!this.typed.trim(), (el) => el.opacity(0.4))
               .cursor_pointer()
               .on_click((_e, cx) => this.add(this.typed, cx))
-              .child("Add"),
+              .child("追加"),
           ),
       )
       .when(Boolean(this.typed.trim() && this.state[this.typed.trim()]), (el) => el.child(div().pt(6).child(this.message(t, this.typed.trim()))));

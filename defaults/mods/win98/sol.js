@@ -134,8 +134,8 @@ export default class Solitaire {
     if (cmd === "undo" && this.undo) { this.g = this.undo; this.undo = null; this.pick = this.drag = this.press = null; this.trails = []; this.stop(); this.won = false; this.begin(cx); }
     if (cmd === "options" || cmd === "deck") this.open(cmd);
     if (cmd === "exit") setApp("sol", null);
-    if (cmd === "help") openDialog("message", { title: "Solitaire Help", text: "Build each suit from Ace to King in the four foundations. Build the columns down in alternating colors. Only a King can fill an empty column. Click or drag cards to move them. Double-click a card to send it home." });
-    if (cmd === "about") openDialog("message", { title: "About Solitaire", text: "Solitaire\nHerdr 98\n\nKlondike. A little patience goes a long way." });
+    if (cmd === "help") openDialog("message", { title: "ソリティアのヘルプ", text: "4つの組札スペースに、各スートのエースからキングまで順に重ねます。場札では赤と黒が交互になるように小さい順に重ねていきます。空いた列にはキングのみ置くことができます。カードをクリックまたはドラッグして移動します。カードをダブルクリックすると自動的に組札へ移動します。" });
+    if (cmd === "about") openDialog("message", { title: "ソリティアのバージョン情報", text: "ソリティア\nHerdr 98\n\nクロンダイク。焦らずじっくり進めましょう。" });
     if (cmd === "autowin") { this.g.home = Array.from({ length: 4 }, (_, s) => Array.from({ length: 13 }, (_, r) => s * 13 + r)); this.g.stock = []; this.g.waste = []; this.g.tab = Array.from({ length: 7 }, () => []); this.victory(cx); }
   }
   card(u, c, up = true, selected = false) {
@@ -147,12 +147,12 @@ export default class Solitaire {
     const choice = (text, selected, fn) => own(div().id(`sol-opt-${text}`).py(u(5)).child(`${selected ? "◉" : "○"}  ${text}`).on_click(fn));
     let body = v_flex().p(u(15)).gap(u(4));
     if (kind === "options") {
-      body.child(div().font_weight(700).child("Draw"));
-      for (const n of [1, 3]) body.child(choice(n === 1 ? "Draw One" : "Draw Three", this.draw === n, (_e, cx) => { this.draw = n; cx.notify(); }));
-      body.child(div().mt(u(8)).font_weight(700).child("Scoring"));
-      for (const v of [true, false]) body.child(choice(v ? "Standard" : "None", this.scoring === v, (_e, cx) => { this.scoring = v; cx.notify(); }));
+      body.child(div().font_weight(700).child("めくる枚数"));
+      for (const n of [1, 3]) body.child(choice(n === 1 ? "1枚めくる" : "3枚めくる", this.draw === n, (_e, cx) => { this.draw = n; cx.notify(); }));
+      body.child(div().mt(u(8)).font_weight(700).child("スコア"));
+      for (const v of [true, false]) body.child(choice(v ? "標準" : "なし", this.scoring === v, (_e, cx) => { this.scoring = v; cx.notify(); }));
     } else {
-      body.child(div().child("Select a card back:"));
+      body.child(div().child("カードの裏面を選択してください:"));
       body.child(h_flex().gap(u(14)).children([0, 1].map(n => {
         const old = this.deck; this.deck = n; const card = this.card(u, 0, false); this.deck = old;
         return own(div().id(`sol-deck-${n}`).p(u(3)).border(u(2)).border_color(this.deck === n ? "#000080" : "#c0c0c0").child(card).on_click((_e, cx) => { this.deck = n; cx.notify(); }));
@@ -160,8 +160,8 @@ export default class Solitaire {
     }
     body.child(h_flex().mt(u(12)).gap(u(8)).justify_end().child(button(u, "sol-ok", "OK", () => {
       setShared("win98.sol.draw", this.draw); setShared("win98.sol.scoring", this.scoring); setShared("win98.sol.deck", this.deck); closeOverlay(p.overlay);
-    }, { w: 75, h: 23, default: true })).child(button(u, "sol-cancel", "Cancel", () => closeOverlay(p.overlay), { w: 75, h: 23 })));
-    return root(u, win(u, { id: "sol-dialog", title: kind === "options" ? "Options" : "Select Card Back", body, controls: [["close", () => closeOverlay(p.overlay)]], w: 336 }));
+    }, { w: 75, h: 23, default: true })).child(button(u, "sol-cancel", "キャンセル", () => closeOverlay(p.overlay), { w: 75, h: 23 })));
+    return root(u, win(u, { id: "sol-dialog", title: kind === "options" ? "オプション" : "カード裏面の選択", body, controls: [["close", () => closeOverlay(p.overlay)]], w: 336 }));
   }
   render(cx) {
     const u = unit();
@@ -174,9 +174,9 @@ export default class Solitaire {
     if (apps().sol !== "open") { this.stop(); this.drag = this.press = null; return div(); }
     if (this.running && !this.won && !this.clock) this.begin(cx);
     const menu = own(h_flex().h(u(19)).items_center().gap(u(2)));
-    for (const name of ["Game", "Help"]) {
-      const entries = name === "Game" ? [ ["&Deal", "deal"], null, ["&Undo", "undo"], ["&Deck...", "deck"], ["&Options...", "options"], null, ["E&xit", "exit"] ] : [["&Contents", "help"], ["&About Solitaire...", "about"]];
-      menu.child(bevel(u, this.menu === name && shared("win98.menu.owner") === "sol" ? "pressed" : "flat", label(`&${name}`), { pad: [1, 6] }).id(`sol-menu-${name}`).on_mouse_down("left", (e, cx) => {
+    for (const [name, title] of [["Game", "ゲーム(&G)"], ["Help", "ヘルプ(&H)"]]) {
+      const entries = name === "Game" ? [ ["ゲームのやり直し(&D)", "deal"], null, ["元に戻す(&U)", "undo"], ["カード裏面(&D)...", "deck"], ["オプション(&O)...", "options"], null, ["終了(&X)", "exit"] ] : [["目次(&C)", "help"], ["バージョン情報(&A)...", "about"]];
+      menu.child(bevel(u, this.menu === name && shared("win98.menu.owner") === "sol" ? "pressed" : "flat", label(title), { pad: [1, 6] }).id(`sol-menu-${name}`).on_mouse_down("left", (e, cx) => {
         cx.stop_propagation(); this.menu = name;
         openMenu(entries.map(it => it ? { label: it[0], act: req(it[1]), disabled: it[1] === "undo" && !this.undo } : { sep: true }), { x: e.bounds.x, y: e.bounds.y + e.bounds.height }, { owner: "sol" }); cx.notify();
       }));
@@ -222,7 +222,7 @@ export default class Solitaire {
     }
     if (this.drag && this.press) this.cards(this.press.loc).forEach((c, i) => table.child(this.card(u, c).absolute().left(u(this.drag.x)).top(u(this.drag.y + i * 18))));
     for (const f of this.trails) table.child(this.card(u, f.c).absolute().left(u(f.x)).top(u(f.y)));
-    const status = own(h_flex().h(u(19)).gap(u(2)).child(well(u, div().child(this.won ? "You won!" : "")).flex_1()).child(well(u, div().child(`Score: ${this.scoring ? this.g.score : 0}`)).w(u(95))).child(well(u, div().child(`Time: ${this.seconds}`)).w(u(95))));
-    return root(u, win(u, { id: "sol", title: "Solitaire", icon: icon(u, "sol", 16), controls: [["min", () => setApp("sol", "min"), "Minimize"], ["close", () => setApp("sol", null), "Close"]], menu, body: table, status, w: 602 }));
+    const status = own(h_flex().h(u(19)).gap(u(2)).child(well(u, div().child(this.won ? "おめでとうございます！" : "")).flex_1()).child(well(u, div().child(`スコア: ${this.scoring ? this.g.score : 0}`)).w(u(95))).child(well(u, div().child(`時間: ${this.seconds}`)).w(u(95))));
+    return root(u, win(u, { id: "sol", title: "ソリティア", icon: icon(u, "sol", 16), controls: [["min", () => setApp("sol", "min"), "最小化"], ["close", () => setApp("sol", null), "閉じる"]], menu, body: table, status, w: 602 }));
   }
 }

@@ -9,15 +9,15 @@ import { agents, run, shared, setShared, placement } from "herdr";
 import { C, ASSETS, unit, root, button, label, sfx, own } from "./kit.js";
 
 const TIPS = [
-  "It looks like you're herding agents.\n\nDid you know? Ctrl+Esc opens the Start menu.",
-  "Click a tab's taskbar button while it's\nshown to minimize it (Herdr settles it).\nClick again to bring it back.",
-  "Ctrl+Shift+Esc opens Close Program:\nevery terminal Herdr runs, and End Task.",
-  "Right-click a folder on the desktop to\nrename or close that space.",
-  "Waiting on an agent? Mines is on\nthe desktop. I won't tell anyone.",
-  "Double-click a window's title bar to\nmaximize it. Double-click again to restore.",
-  "Start > Run... opens any command line\nin a new window, like it's 1998.",
-  "Shut Down > Restart in DOS mode\ntakes you to the Terminals layout.",
-  "Log Off takes you back to Herdr's\nnormal layout. I'll miss you.",
+  "エージェントを束ねているようですね。\n\n知っていましたか？ Ctrl+Esc で [スタート] メニューが開きます。",
+  "表示中のタブのタスクバーボタンをクリックすると\n最小化（退避）されます。\nもう一度クリックすると元に戻ります。",
+  "Ctrl+Shift+Esc で [プログラムの強制終了] を開きます。\n実行中の全ターミナルの確認とタスクの終了ができます。",
+  "デスクトップ上のフォルダを右クリックすると、\nそのスペースの名前変更や削除ができます。",
+  "エージェントの作業待ちですか？ デスクトップに\nマインスイーパがありますよ。誰にも言いませんから。",
+  "ウィンドウのタイトルバーをダブルクリックすると\n最大化します。もう一度ダブルクリックすると元に戻ります。",
+  "[スタート] > [ファイル名を指定して実行] で、\n1998年風に任意のコマンドを新しいウィンドウで開けます。",
+  "[Windows の終了] > [MS-DOS モードで再起動] を選ぶと、\nターミナルレイアウトに切り替わります。",
+  "[ログオフ] を選ぶと Herdr の標準レイアウトに戻ります。\n寂しくなりますね。",
 ];
 
 export default class Clippy {
@@ -41,24 +41,24 @@ export default class Clippy {
     const right = placement()?.edge !== "left";
     let balloon = null;
     if (a) {
-      const name = a.program?.name ?? a.app ?? "Your agent";
+      const name = a.program?.name ?? a.app ?? "エージェント";
       const where = `'${a.space_name} \\ ${a.tab_name}'`;
       const text =
         a.status === "blocked"
-          ? `It looks like ${name} in\n${where} is waiting for you.\n\nWould you like help?`
-          : `It looks like ${name} finished\nin ${where}.\n\nWant to see what it did?`;
+          ? `${where} の ${name} が\nあなたの応答を待っているようです。\n\n確認しますか？`
+          : `${where} の ${name} の\n作業が完了したようです。\n\n結果を確認しますか？`;
       balloon = this.balloon(u, text, [
-        ["Take me there", () => {
+        ["表示する", () => {
           run("agent.focus", { terminal: a.address });
           this.dismissed.add(`${a.address}:${a.status}`);
         }],
-        ["Not now", () => this.dismissed.add(`${a.address}:${a.status}`)],
+        ["後で", () => this.dismissed.add(`${a.address}:${a.status}`)],
       ]);
     } else if (this.tip !== null) {
       balloon = this.balloon(u, TIPS[this.tip % TIPS.length], [
-        ["Next tip", () => (this.tip = (this.tip + 1) % TIPS.length)],
-        ["Close", () => (this.tip = null)],
-        ["Hide me", () => setShared("win98.clippy", "off")],
+        ["次のヒント", () => (this.tip = (this.tip + 1) % TIPS.length)],
+        ["閉じる", () => (this.tip = null)],
+        ["アシスタントを隠す", () => setShared("win98.clippy", "off")],
       ]);
     }
     // Clean the dismissed list once their agents moved on.

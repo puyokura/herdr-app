@@ -7,18 +7,20 @@ import { spaces, run, theme, props, closeOverlay, setShared, shared, hc, appHome
 const I = (name) => `frame/welcome/${name}.svg`;
 const W = (name) => `mods/workspace-chrome/${name}.svg`;
 const PAGES = 4;
-const ASK = "Read ~/.config/herdr-app/AGENTS.md, then tell me what you can change in Herdr.";
-const MIGRATE = "Read `herdr-app --skill`, then migrate my keybinds and settings from ~/.config/herdr/config.toml";
+const ASK = "~/.config/herdr-app/AGENTS.md を読み、Herdrで何を変更できるか教えてください。";
+const MIGRATE = "`herdr-app --skill` を読み、~/.config/herdr/config.toml からキーバインドと設定を移行してください";
 const APPEARANCES = [
-  [null, "System"],
-  ["light", "Light"],
-  ["dark", "Dark"],
+  [null, "システム"],
+  ["light", "ライト"],
+  ["dark", "ダーク"],
 ];
 // The panels the layout offers (its "panel-body" stack), as the tab bar's buttons.
 const PANELS = [
-  { id: "files", icon: "files", title: "Files", about: "The folder you're in as a tree. Open a file to read it, highlighted." },
-  { id: "changes", icon: "git-compare", title: "Changes", about: "What your agents changed: every file with its diff, and a commit box." },
+  { id: "files", icon: "files", title: "ファイル", about: "現在のフォルダーをツリー表示します。ファイルを開いてハイライト付きで閲覧できます。" },
+  { id: "changes", icon: "git-compare", title: "変更", about: "エージェントが変更した内容: 各ファイルの差分とコミット入力欄。" },
 ];
+// A machine's connection state, as people read it.
+const STATES = { connected: "接続済み", online: "オンライン", connecting: "接続中", reconnecting: "再接続中", offline: "オフライン", needs_login: "ログインが必要", unknown: "不明" };
 
 // The key bound to a command, as people press it: "Ctrl+Shift+P".
 function bound(action) {
@@ -253,7 +255,7 @@ export default class Welcome extends View {
               this.copied = id;
               cx.notify();
             })
-            .child(copied ? "Copied" : "Copy"),
+            .child(copied ? "コピー完了" : "コピー"),
         ),
       );
   }
@@ -271,11 +273,11 @@ export default class Welcome extends View {
           .gap(10)
           .items_center()
           .child(svg(I("terminal")).size(16).text_color(t.muted))
-          .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("Coming from herdr?")),
+          .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("旧herdrをご利用でしたか？")),
       )
-      .child(this.para(t, "This is a new app on a new core. Your herdr workspaces stay where they are; nothing moves over."))
-      .child(this.para(t, "Same idea as before: spaces, tabs and terminals."))
-      .child(this.para(t, "Want your keybinds and settings carried over? Give your agent this line:"))
+      .child(this.para(t, "新しいコア上で動作する新しいアプリです。以前の herdr ワークスペースはそのまま保持され、自動では移行されません。"))
+      .child(this.para(t, "基本設計は同じです: スペース、タブ、ターミナルで作業を整理します。"))
+      .child(this.para(t, "キーバインドや設定を引き継ぎたい場合は、エージェントに以下の指示を渡してください:"))
       .child(this.copyLine(t, MIGRATE, "w-migrate-copy"));
   }
 
@@ -284,13 +286,13 @@ export default class Welcome extends View {
   pageOne(t) {
     return v_flex()
       .gap(18)
-      .child(this.title(t, "Herdr runs your terminals in the background", "The terminals and agents you open here don't live in this window. They run in herdr-core, a small background program on your computer. Close Herdr, update it, or let it crash, and your agents keep working. Open it again and everything is where you left it, as long as the computer is on."))
-      .child(this.feature(t, "bot", "Agents tell you when they need you", "A ring while one works, \u201cNeeds you\u201d when it asks something, a sound when it finishes."))
-      .child(this.feature(t, "messages", "Agents can start helpers", "They show up under the agent that started them. Click one to watch it."))
-      .child(this.feature(t, "layers", "Your other machines, in the same window", "A server or a Mac mini runs its own herdr-core, so its agents keep going even while this laptop sleeps."))
+      .child(this.title(t, "Herdr はバックグラウンドでターミナルを実行します", "ここで開いたターミナルやエージェントは、このウィンドウの中だけで動いているわけではありません。PC上の軽量なバックグラウンドプログラム herdr-core で実行されます。Herdr を閉じても、アップデートしても、万一クラッシュしても、エージェントは動き続けます。PCが起動している限り、再度開けばすべて元の状態のまま残っています。"))
+      .child(this.feature(t, "bot", "エージェントは応答が必要なときに通知します", "作業中はリングが表示され、確認事項があるときは「応答待ち」、完了時にはサウンドでお知らせします。"))
+      .child(this.feature(t, "messages", "エージェントはサブエージェントを起動できます", "起動元エージェントの下に表示されます。クリックすると進行状況を確認できます。"))
+      .child(this.feature(t, "layers", "他のマシンも同じウィンドウで操作", "サーバーや Mac mini 上で個別の herdr-core が実行されるため、このノートPCがスリープ中でもリモートのエージェントは動き続けます。"))
       .child(div().h(1).bg(t.border))
-      .child(h_flex().gap(10).items_center().child(div().w(84).text_size(13).text_color(t.muted).child("Appearance")).child(this.segment(t, APPEARANCES, this.appearance, (v, cx) => this.setAppearance(v, cx))))
-      .child(h_flex().gap(10).items_center().child(div().w(84).text_size(13).text_color(t.muted).child("Size")).child(this.sizeControl(t)))
+      .child(h_flex().gap(10).items_center().child(div().w(84).text_size(13).text_color(t.muted).child("外観")).child(this.segment(t, APPEARANCES, this.appearance, (v, cx) => this.setAppearance(v, cx))))
+      .child(h_flex().gap(10).items_center().child(div().w(84).text_size(13).text_color(t.muted).child("サイズ")).child(this.sizeControl(t)))
       .child(this.comingFromHerdr(t));
   }
 
@@ -311,7 +313,7 @@ export default class Welcome extends View {
   pageTwo(t) {
     return v_flex()
       .gap(18)
-      .child(this.title(t, "Add your other machines", "Pick a host from your ssh config. Herdr connects, installs herdr-core there if it's missing, and lists that machine in the sidebar with its own spaces."))
+      .child(this.title(t, "他のマシンを追加", "ssh config からホストを選択するだけです。Herdr が接続し、herdr-core がなければ自動でインストールして、サイドバーにそのマシンのスペースを表示します。"))
       .child(
         v_flex()
           .rounded(12)
@@ -319,11 +321,11 @@ export default class Welcome extends View {
           .border_color(t.border)
           .bg(t.background)
           .overflow_hidden()
-          .child(this.machineRow(t, "monitor", "This computer", "here", true))
+          .child(this.machineRow(t, "monitor", "このコンピューター", "ローカル", true))
           .children(this.machines.map((m) => v_flex()
-            .child(this.machineRow(t, "server", m.name, m.state === "connected" ? "connected" : (m.state ?? "offline").replace(/_/g, " "), m.state === "connected"))
+            .child(this.machineRow(t, "server", m.name, STATES[m.state] ?? (m.state ?? "オフライン").replace(/_/g, " "), m.state === "connected"))
             .when(m.state === "needs_login", el => el.child(v_flex().p(12).gap(6)
-              .child(div().text_size(12).text_color(t.blocked).child("needs a login: run"))
+              .child(div().text_size(12).text_color(t.blocked).child("ログインが必要です。以下を実行してください:"))
               .child(this.copyLine(t, `hc machine login ${m.name}`, `w-login-copy-${m.name}`))))))
           .child(
             h_flex()
@@ -339,10 +341,10 @@ export default class Welcome extends View {
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
               .on_click(() => run("mod.open", { name: "machine-add" }))
               .child(svg(W("plus")).size(15))
-              .child("Add a machine"),
+              .child("マシンを追加"),
           ),
       )
-      .child(this.para(t, "Not now? Add machine is at the bottom of the sidebar too."));
+      .child(this.para(t, "今は設定しない場合でも、サイドバー下部からいつでもマシンを追加できます。"));
   }
 
   panelCard(t, p) {
@@ -399,7 +401,7 @@ export default class Welcome extends View {
     if (shared("workspace.panels") === undefined || shared("workspace.panels") === null) setShared("workspace.panels", []);
     return v_flex()
       .gap(14)
-      .child(this.title(t, "Choose your panels", "Herdr comes with a couple of panels. Turn one on and it appears beside your terminals. Drag this window aside to see it. Later, the buttons in the tab bar open and close them."))
+      .child(this.title(t, "パネルの選択", "Herdr には便利なパネルが用意されています。有効にするとターミナルの横に表示されます（このウィンドウを横に広げると確認できます）。タブバーのボタンからいつでも開閉できます。"))
       .children(PANELS.map((p) => this.panelCard(t, p)))
       .child(
         h_flex()
@@ -408,7 +410,7 @@ export default class Welcome extends View {
           .p(12)
           .rounded(10)
           .bg(t.raised)
-          .child(this.para(t, "Ask your agent for a board of your agents, your pull requests, a cost meter, or the sidebar on the right. Not sure what's possible? Ask it that too.")),
+          .child(this.para(t, "エージェントの一覧ボード、Pull Request、コストメーター、右サイドバーなど、欲しいパネルをエージェントに作成依頼できます。何ができるか分からない場合も、エージェントに聞いてみてください。")),
       );
   }
 
@@ -432,22 +434,22 @@ export default class Welcome extends View {
                 .flex_1()
                 .min_w(0)
                 .gap(2)
-                .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("One key opens everything"))
-                .child(this.para(t, "It opens the command palette, with every action by name and its key. It works the same in every layout.")),
+                .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("ショートカット1つですべてを開く"))
+                .child(this.para(t, "コマンドパレットを開くと、すべてのアクションが名前とキーバインド付きで表示されます。どのレイアウトでも同様に使えます。")),
             ),
         ),
       )
-      .child(this.title(t, "Make it yours", "Every part of this window is a layout or a mod: plain files your agent can change or add to. Give it this line to start:"))
+      .child(this.title(t, "自分好みにカスタマイズ", "このウィンドウのすべての要素はレイアウトや Mod で構成されています。エージェントが編集・追加できるプレーンなファイルです。まずはエージェントにこの指示を渡してみてください:"))
       .child(this.copyLine(t, ASK))
-      .child(this.para(t, "Then ask for anything: \u201cmove the sidebar to the right\u201d, \u201ca panel with my pull requests\u201d."))
+      .child(this.para(t, "その後は自由に指示できます: 「サイドバーを右に移動して」「Pull Request を表示するパネルを作って」など。"))
       .child(
         v_flex()
           .gap(6)
           .p(12)
           .rounded(10)
           .bg(t.raised)
-          .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("Your terminals, outside this window too"))
-          .child(this.para(t, "hc is herdr-core's command line. In any terminal, hc ls lists everything running and hc attach t3 jumps into one. Your agents can use it to start and watch other agents for you. Tell them to read hc's help, or make it a skill.")),
+          .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("このウィンドウの外からもターミナルを操作"))
+          .child(this.para(t, "hc は herdr-core のコマンドラインツールです。どのターミナルからでも、hc ls で実行中の一覧を確認し、hc attach t3 で接続できます。エージェントが他のエージェントを自律起動・監視するためにも使えます。hc のヘルプを読むよう指示するか、スキルとして登録してください。")),
       )
       .child(
         v_flex()
@@ -455,10 +457,10 @@ export default class Welcome extends View {
           .p(12)
           .rounded(10)
           .bg(t.raised)
-          .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("More examples in Settings"))
-          .child(this.para(t, "Settings \u203a Look has more layouts to try or start from, Herdr 98 among them. Your agent can copy any of them and change anything.")),
+          .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("設定にその他のレイアウト例があります"))
+          .child(this.para(t, "設定 \u203a 外観 には Herdr 98 をはじめ、試したりベースにできるレイアウトが用意されています。エージェントに複製させて自由にカスタマイズできます。")),
       )
-      .child(this.para(t, "Something off or missing? Settings \u203a Send feedback. We read every one."));
+      .child(this.para(t, "お気づきの点やご要望は 設定 \u203a フィードバックを送信 からお寄せください。すべて確認しています。"));
   }
 
   render() {
@@ -500,10 +502,10 @@ export default class Welcome extends View {
           .border_b(1)
           .border_color(t.border)
           .child(image("frame/welcome/herdr.png").w(24).h(24).rounded(6).flex_none())
-          .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Welcome to Herdr"))
+          .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Herdr へようこそ"))
           .child(div().px(6).py(0.5).rounded(5).border_1().border_color(t.input).text_color(t.muted).text_size(10.5).font_semibold().child("BETA"))
           .child(div().flex_1())
-          .child(div().text_size(11.5).text_color(t.dim).child("Drag to move"))
+          .child(div().text_size(11.5).text_color(t.dim).child("ドラッグして移動"))
           .child(
             div()
               .id("w-close")
@@ -551,11 +553,11 @@ export default class Welcome extends View {
           .border_color(t.border)
           .child(div().pl(6).child(dots))
           .child(div().flex_1())
-          .when(this.page > 1, (el) => el.child(this.button(t, "w-back", "Back", false, (_e, cx) => go(this.page - 1, cx))))
+          .when(this.page > 1, (el) => el.child(this.button(t, "w-back", "戻る", false, (_e, cx) => go(this.page - 1, cx))))
           .child(
             this.page < PAGES
-              ? this.button(t, "w-next", this.page === 2 && !this.machines.length ? "Not now" : "Next", true, (_e, cx) => go(this.page + 1, cx), "arrow-right")
-              : this.button(t, "w-start", spaces().length ? "Done" : "Open a space", true, () => this.start(), "arrow-right"),
+              ? this.button(t, "w-next", this.page === 2 && !this.machines.length ? "今はしない" : "次へ", true, (_e, cx) => go(this.page + 1, cx), "arrow-right")
+              : this.button(t, "w-start", spaces().length ? "完了" : "スペースを開く", true, () => this.start(), "arrow-right"),
           ),
       );
   }

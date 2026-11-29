@@ -26,7 +26,7 @@ const AGENTS = [
   ["crush", "Crush", "icons/crush.svg"],
 ];
 
-const GAMES = { mines: ["Mines", "mines"], sol: ["Solitaire", "sol"] };
+const GAMES = { mines: ["マインスイーパ", "mines"], sol: ["ソリティア", "sol"] };
 
 function lead(all, tab) {
   const mine = all.filter((p) => p.tab === tab);
@@ -130,14 +130,14 @@ export default class Taskbar {
       case "start":
         return this.toggleStart(this.startBounds ?? (this.screen ? { x: this.screen.x, y: this.screen.y } : null));
       case "new_tab":
-        return openDialog("prompt", { title: "New Tab", text: "Type a name for the new tab:", icon: "dos", command: { name: "tab.new", args: {} } });
+        return openDialog("prompt", { title: "新しいタブ", text: "新しいタブの名前を入力してください:", icon: "dos", command: { name: "tab.new", args: {} } });
       case "new_space":
-        return openDialog("prompt", { title: "New Space", text: "Type a name for the new space:", icon: "folder", machines: true, command: { name: "space.new", args: {} } });
+        return openDialog("prompt", { title: "新しいスペース", text: "新しいスペースの名前を入力してください:", icon: "folder", machines: true, command: { name: "space.new", args: {} } });
       case "rename_tab":
-        if (tab) openDialog("prompt", { title: "Rename", text: "Type a new name for this tab:", icon: "rename", value: tab.name, command: { name: "tab.rename", args: { id: tab.id } } });
+        if (tab) openDialog("prompt", { title: "名前の変更", text: "このタブの新しい名前を入力してください:", icon: "rename", value: tab.name, command: { name: "tab.rename", args: { id: tab.id } } });
         return;
       case "rename_space":
-        if (s) openDialog("prompt", { title: "Rename", text: "Type a new name for this space:", icon: "folder", value: s.name, command: { name: "space.rename", args: { id: s.id } } });
+        if (s) openDialog("prompt", { title: "名前の変更", text: "このスペースの新しい名前を入力してください:", icon: "folder", value: s.name, command: { name: "space.rename", args: { id: s.id } } });
         return;
       case "close_tab":
         if (tab) openDialog("confirm", closeTabAsk(s, tab));
@@ -212,54 +212,54 @@ export default class Taskbar {
       act: { run: ["layout.switch", { name }] },
     }));
     return [
-      { label: "Herdr Update", icon: "update", act: { run: ["app.settings", { section: "updates" }] } },
+      { label: "Herdr の更新", icon: "update", act: { run: ["app.settings", { section: "updates" }] } },
       { sep: true },
       {
-        label: "&Programs",
+        label: "プログラム(&P)",
         icon: "programs",
         sub: [
           {
-            label: "Accessories",
+            label: "アクセサリ",
             icon: "programs",
             sub: [
-              { label: "Games", icon: "programs", sub: [
-                { label: "Mines", icon: "mines", act: { app: "mines" } },
-                { label: "Solitaire", icon: "sol", act: { app: "sol" } },
+              { label: "ゲーム", icon: "programs", sub: [
+                { label: "マインスイーパ", icon: "mines", act: { app: "mines" } },
+                { label: "ソリティア", icon: "sol", act: { app: "sol" } },
               ] },
-              { label: "Office Assistant", icon: "clippy", act: { shared: ["win98.clippy", "on"] } },
-              { label: "Welcome to Herdr 98", icon: "start", act: { dialog: { kind: "welcome" } } },
-              { label: "Command Palette", icon: "find", act: { run: ["app.palette", {}] } },
+              { label: "アシスタント", icon: "clippy", act: { shared: ["win98.clippy", "on"] } },
+              { label: "Herdr 98 へようこそ", icon: "start", act: { dialog: { kind: "welcome" } } },
+              { label: "コマンド パレット", icon: "find", act: { run: ["app.palette", {}] } },
             ],
           },
-          { label: "Agents", icon: "programs", sub: agentItems.length ? agentItems : [{ label: "(Empty)", disabled: true }] },
-          { label: "DOS Prompt", icon: "dos", act: { run: ["tab.new", { name: "DOS Prompt" }] } },
-          { label: "New Space...", icon: "folder", act: { dialog: { kind: "prompt", title: "New Space", text: "Type a name for the new space:", icon: "folder", machines: true, command: { name: "space.new", args: {} } } } },
+          { label: "エージェント", icon: "programs", sub: agentItems.length ? agentItems : [{ label: "(空)", disabled: true }] },
+          { label: "MS-DOS プロンプト", icon: "dos", act: { run: ["tab.new", { name: "MS-DOS プロンプト" }] } },
+          { label: "新しいスペース...", icon: "folder", act: { dialog: { kind: "prompt", title: "新しいスペース", text: "新しいスペースの名前を入力してください:", icon: "folder", machines: true, command: { name: "space.new", args: {} } } } },
         ],
       },
-      { label: "&Spaces", icon: "documents", sub: spaceItems.length ? spaceItems : [{ label: "(Empty)", disabled: true }] },
+      { label: "スペース(&S)", icon: "documents", sub: spaceItems.length ? spaceItems : [{ label: "(空)", disabled: true }] },
       {
-        label: "S&ettings",
+        label: "設定(&S)",
         icon: "settings",
         sub: [
-          { label: "&Control Panel", icon: "control", act: { run: ["app.settings", {}] } },
-          { label: "&Display...", icon: "display", act: { dialog: { kind: "display" } } },
-          { label: "&Layouts", icon: "programs", sub: layoutItems },
-          { label: "&Taskbar & Start Menu...", icon: "taskbar", act: { dialog: { kind: "display" } } },
+          { label: "コントロール パネル(&C)", icon: "control", act: { run: ["app.settings", {}] } },
+          { label: "画面(&D)...", icon: "display", act: { dialog: { kind: "display" } } },
+          { label: "レイアウト(&L)", icon: "programs", sub: layoutItems },
+          { label: "タスク バーと [スタート] メニュー(&T)...", icon: "taskbar", act: { dialog: { kind: "display" } } },
         ],
       },
       {
-        label: "&Find",
+        label: "検索(&F)",
         icon: "find",
         sub: [
-          { label: "&Commands...", icon: "find", act: { run: ["app.palette", {}] } },
-          { label: "&Agents...", icon: "find", act: { dialog: { kind: "taskman" } } },
+          { label: "コマンド(&C)...", icon: "find", act: { run: ["app.palette", {}] } },
+          { label: "エージェント(&A)...", icon: "find", act: { dialog: { kind: "taskman" } } },
         ],
       },
-      { label: "&Help", icon: "help", act: { run: ["app.help", {}] } },
-      { label: "&Run...", icon: "run", act: { dialog: { kind: "run" } } },
+      { label: "ヘルプ(&H)", icon: "help", act: { run: ["app.help", {}] } },
+      { label: "ファイル名を指定して実行(&R)...", icon: "run", act: { dialog: { kind: "run" } } },
       { sep: true },
-      { label: `&Log Off ${userName()}...`, icon: "logoff", act: { dialog: { kind: "logoff" } } },
-      { label: "Sh&ut Down...", icon: "shutdown", act: { dialog: { kind: "shutdown" } } },
+      { label: `${userName()} のログオフ(&L)...`, icon: "logoff", act: { dialog: { kind: "logoff" } } },
+      { label: "Windows の終了(&U)...", icon: "shutdown", act: { dialog: { kind: "shutdown" } } },
     ];
   }
 
@@ -322,13 +322,13 @@ export default class Taskbar {
         tooltip: `${t.name}${p?.program ? ` - ${p.program.name}` : ""}${t.status ? ` (${t.status})` : ""}`,
         onRight: () =>
           openMenu([
-            { label: "&Restore", act: { run: ["tab.select", { id: t.id }] }, disabled: pressed },
-            { label: "Mi&nimize", act: { run: ["tab.settle", { id: t.id }] }, disabled: t.settled },
-            { label: "Ma&ximize", act: { run: ["pane.zoom", {}] }, disabled: !t.active },
+            { label: "元のサイズに戻す(&R)", act: { run: ["tab.select", { id: t.id }] }, disabled: pressed },
+            { label: "最小化(&N)", act: { run: ["tab.settle", { id: t.id }] }, disabled: t.settled },
+            { label: "最大化(&X)", act: { run: ["pane.zoom", {}] }, disabled: !t.active },
             { sep: true },
-            { label: "Re&name...", act: { dialog: { kind: "prompt", title: "Rename", text: "Type a new name for this tab:", icon: "rename", value: t.name, command: { name: "tab.rename", args: { id: t.id } } } } },
+            { label: "名前の変更(&N)...", act: { dialog: { kind: "prompt", title: "名前の変更", text: "このタブの新しい名前を入力してください:", icon: "rename", value: t.name, command: { name: "tab.rename", args: { id: t.id } } } } },
             { sep: true },
-            { label: "&Close", bold: true, shortcut: "Alt+F4", act: { run: ["tab.close", { id: t.id }] } },
+            { label: "閉じる(&C)", bold: true, shortcut: "Alt+F4", act: { run: ["tab.close", { id: t.id }] } },
           ]),
       },
     )
@@ -356,10 +356,10 @@ export default class Taskbar {
       h: 22,
       onRight: () =>
         openMenu([
-          { label: "&Restore", act: { app: key }, disabled: open },
-          { label: "Mi&nimize", act: { shared: ["win98.apps", { ...apps(), [key]: "min" }] }, disabled: !open },
+          { label: "元のサイズに戻す(&R)", act: { app: key }, disabled: open },
+          { label: "最小化(&N)", act: { shared: ["win98.apps", { ...apps(), [key]: "min" }] }, disabled: !open },
           { sep: true },
-          { label: "&Close", bold: true, act: { shared: ["win98.apps", Object.fromEntries(Object.entries(apps()).filter(([k]) => k !== key))] } },
+          { label: "閉じる(&C)", bold: true, act: { shared: ["win98.apps", Object.fromEntries(Object.entries(apps()).filter(([k]) => k !== key))] } },
         ]),
     })
       .flex_1()
@@ -407,7 +407,7 @@ export default class Taskbar {
           .id(`tray-${a.address}`)
           .relative()
           .flex_none()
-          .tooltip(`${a.program?.name ?? a.app ?? "Agent"}: ${a.status} - ${a.space_name} \\ ${a.tab_name}`)
+          .tooltip(`${a.program?.name ?? a.app ?? "エージェント"}: ${a.status} - ${a.space_name} \\ ${a.tab_name}`)
           .on_click(() => run("agent.focus", { terminal: a.address }))
           .child(programIcon(u, a.program, 16))
           .when(Boolean(badge), (el) =>
@@ -429,7 +429,7 @@ export default class Taskbar {
       .px(u(2))
       .children(icons)
       .child(
-        own(div().id("tray-speaker").flex_none().tooltip(mute ? "Sounds: off" : "Volume").on_click((_e, cx) => {
+        own(div().id("tray-speaker").flex_none().tooltip(mute ? "ミュート" : "音量").on_click((_e, cx) => {
           setShared("win98.mute", !mute);
           cx.notify();
         })).child(icon(u, mute ? "speaker-mute" : "speaker", 16)),
@@ -464,7 +464,7 @@ export default class Taskbar {
     const start = button(
       u,
       "start",
-      h_flex().gap(u(3)).items_center().child(icon(u, "start", 16)).child(label("Start", { bold: true })),
+      h_flex().gap(u(3)).items_center().child(icon(u, "start", 16)).child(label("スタート", { bold: true })),
       null,
       {
         toggled: startOpen,
@@ -478,11 +478,11 @@ export default class Taskbar {
     ).flex_none();
 
     const ql = [
-      this.quick(u, "dos", "dos", "DOS Prompt", { run: ["tab.new", { name: "DOS Prompt" }] }),
+      this.quick(u, "dos", "dos", "MS-DOS プロンプト", { run: ["tab.new", { name: "MS-DOS プロンプト" }] }),
       ...AGENTS.filter((a) => this.installed.includes(a[0]))
         .slice(0, 2)
         .map(([cmd, name, ico]) => this.quick(u, cmd, programIcon(u, { icon: ico, tint: false }, 16), name, { run: ["tab.new", { name, argv: [cmd] }] })),
-      this.quick(u, "mines", "mines", "Mines", { app: "mines" }),
+      this.quick(u, "mines", "mines", "マインスイーパ", { app: "mines" }),
     ];
 
     return root(
@@ -518,24 +518,24 @@ export default class Taskbar {
 
 export function closeTabAsk(s, tab) {
   return {
-    title: "Close Tab",
+    title: "タブを閉じる",
     icon: "warning",
-    text: `Are you sure you want to close '${tab.name}'?\nIts programs will be ended.`,
+    text: `'${tab.name}' を閉じてもよろしいですか？\n実行中のプログラムは終了します。`,
     buttons: [
-      { label: "&Yes", default: true, act: { run: ["tab.close", { id: tab.id }] } },
-      { label: "&No" },
+      { label: "はい(&Y)", default: true, act: { run: ["tab.close", { id: tab.id }] } },
+      { label: "いいえ(&N)" },
     ],
   };
 }
 
 export function closeSpaceAsk(s) {
   return {
-    title: "Confirm Folder Delete",
+    title: "フォルダの削除の確認",
     icon: "warning",
-    text: `Are you sure you want to close the space '${s.name}' and all its tabs?\nEvery program in it will be ended.`,
+    text: `スペース '${s.name}' とそのすべてのタブを閉じてもよろしいですか？\n実行中のすべてのプログラムは終了します。`,
     buttons: [
-      { label: "&Yes", default: true, act: { run: ["space.close", { id: s.id, confirmed: true }] } },
-      { label: "&No" },
+      { label: "はい(&Y)", default: true, act: { run: ["space.close", { id: s.id, confirmed: true }] } },
+      { label: "いいえ(&N)" },
     ],
   };
 }

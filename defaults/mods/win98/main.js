@@ -31,7 +31,7 @@ export default class Win98 extends View {
   }
 
   render(cx) {
-    if (!this.role) return div().child(`win98: no role "${props()?.role}"`);
+    if (!this.role) return div().child(`win98: 不明なロール "${props()?.role}"`);
     return this.role.render(cx);
   }
 }

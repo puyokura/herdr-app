@@ -7,20 +7,22 @@ import { hc, run, theme, themes, fonts, updates, telemetry, settings, layouts, s
 const I = (name) => `frame/settings/${name}.svg`;
 
 const SECTIONS = [
-  { id: "look", title: "Look", icon: "palette" },
-  ...(window()?.platform === "macos" ? [{ id: "keyboard", title: "Keyboard", icon: "keyboard" }] : []),
-  { id: "machines", title: "Machines", icon: "server" },
-  { id: "alerts", title: "Alerts", icon: "bell" },
-  { id: "updates", title: "Updates", icon: "refresh" },
-  { id: "privacy", title: "Privacy", icon: "shield" },
+  { id: "look", title: "外観", icon: "palette" },
+  ...(window()?.platform === "macos" ? [{ id: "keyboard", title: "キーボード", icon: "keyboard" }] : []),
+  { id: "machines", title: "マシン", icon: "server" },
+  { id: "alerts", title: "通知", icon: "bell" },
+  { id: "updates", title: "アップデート", icon: "refresh" },
+  { id: "privacy", title: "プライバシー", icon: "shield" },
 ];
 
 const LOOKS = { main: "Herdr", terminals: "Terminals", win98: "Herdr 98" };
 const APPEARANCES = [
-  [null, "System"],
-  ["light", "Light"],
-  ["dark", "Dark"],
+  [null, "システム"],
+  ["light", "ライト"],
+  ["dark", "ダーク"],
 ];
+// How a machine's state reads; the value itself stays as hc reports it.
+const STATE_LABELS = { connected: "接続済み", online: "オンライン", connecting: "接続中", reconnecting: "再接続中", offline: "オフライン", needs_login: "ログインが必要", unknown: "不明" };
 
 // What the app uses when settings.json names no font (settings.rs).
 const DEFAULT_FONT = "JetBrains Mono";
@@ -32,7 +34,7 @@ export default class Settings extends View {
     this.section = SECTIONS.some((s) => s.id === asked) ? asked : "look";
     this.picking = null; // "font" | "ui_font" while its list is open
     this.filter = "";
-    this.fontInput = InputState.new({ placeholder: "Type to search fonts" });
+    this.fontInput = InputState.new({ placeholder: "フォントを検索" });
     this.fontInput.on("change", (_e, cx) => { this.filter = this.fontInput.value(); cx.notify(); });
     this.renameInput = InputState.new();
     this.renameInput.on("focus", (_e, cx) => { this.renameFocused = true; cx.notify(); });
@@ -130,11 +132,11 @@ export default class Settings extends View {
       let next;
       try {
         await this.load();
-        if (this.broken) return { title: "settings.json has errors: fix it first" };
+        if (this.broken) return { title: "settings.json にエラーがあります。先に修正してください" };
         next = JSON.parse(JSON.stringify(this.person));
         edit(next);
       } catch (e) {
-        return { title: "Cannot read settings.json", body: String(e?.message ?? e) };
+        return { title: "settings.json を読み込めません", body: String(e?.message ?? e) };
       }
       try {
         await writeTextFile(this.file(), JSON.stringify(next, null, 2) + "\n", this.raw);
@@ -144,7 +146,7 @@ export default class Settings extends View {
         error = e;
       }
     }
-    return { title: "Not saved to settings.json", body: String(error?.message ?? error) };
+    return { title: "settings.json に保存できませんでした", body: String(error?.message ?? error) };
   }
 
   close() {
@@ -484,8 +486,191 @@ export default class Settings extends View {
           .h(200)
           .p(4)
           .overflow_y_scrollbar()
-          .when(!q, (el) => el.child(item(`st-fd-${which}`, `Default (${def})`, def, (_e, cx) => choose(null, cx))))
+          .when(!q, (el) => el.child(item(`st-fd-${which}`, `デフォルト（${def}）`, def, (_e, cx) => choose(null, cx))))
           .children(matches.map((f, i) => item(`st-fi-${which}-${i}`, f, f, (_e, cx) => choose(f, cx)))),
+      );
+  }
+
+  fontFallbackAddButton(t, current) {
+    const which = "font_fallbacks";
+    const open = this.picking === which;
+    const trigger = div()
+      .id("st-f-font_fallbacks")
+      .px(12)
+      .py(6)
+      .rounded(7)
+      .border_1()
+      .border_color(open ? t.accent : t.border)
+      .bg(t.raised)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => {
+        this.picking = open ? null : which;
+        this.filter = "";
+        this.fontInput.set_value("");
+        if (this.picking) this.fontInput.focus();
+        else this.handle.focus();
+        cx.notify();
+      })
+      .text_size(13)
+      .text_color(t.foreground)
+      .child("+ 追加");
+    return Popup.new("st-fp-font_fallbacks", trigger)
+      .when(open, (el) => el.content(this.fontFallbackList(t, current)));
+  }
+
+  fontFallbackList(t, current) {
+    const q = this.filter.toLowerCase();
+    const used = new Set(current.map((f) => f.toLowerCase()));
+    const matches = fonts().filter((f) => !used.has(f.toLowerCase()) && f.toLowerCase().includes(q)).slice(0, 200);
+    const add = (name, cx) => {
+      this.change((p) => {
+        const list = Array.isArray(p.font_fallbacks) ? [...p.font_fallbacks] : [...current];
+        if (!list.some((x) => x.toLowerCase() === name.toLowerCase())) list.push(name);
+        p.font_fallbacks = list;
+      }, cx);
+      this.picking = null;
+      this.handle.focus();
+      cx.notify();
+    };
+    const item = (id, label, family, onClick) =>
+      div()
+        .id(id)
+        .px(10)
+        .py(5)
+        .rounded(6)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_click(onClick)
+        .child(div().font_family(family).text_size(13.5).text_color(t.foreground).child(label));
+    return v_flex()
+      .id("st-font-list-font_fallbacks")
+      .w(360)
+      .on_mouse_down_out((_e, cx) => {
+        this.picking = null;
+        this.handle.focus();
+        cx.notify();
+      })
+      .rounded(8)
+      .border_1()
+      .border_color(t.border)
+      .bg(t.background)
+      .on_scroll_wheel((_e, cx) => cx.stop_propagation())
+      .child(
+        div()
+          .px(12)
+          .py(8)
+          .border_b(1)
+          .border_color(t.border)
+          .text_size(13)
+          .child(Input.new(this.fontInput).h(28).text_color(t.foreground)),
+      )
+      .child(
+        div()
+          .id("st-fl-font_fallbacks")
+          .h(200)
+          .p(4)
+          .overflow_y_scrollbar()
+          .when(matches.length === 0, (el) => el.child(div().px(10).py(8).text_size(12.5).text_color(t.dim).child("一致するフォントがありません")))
+          .children(matches.map((f, i) => item(`st-fi-font_fallbacks-${i}`, f, f, (_e, cx) => add(f, cx)))),
+      );
+  }
+
+  fontFallbacksRow(t, composed, personVal) {
+    const list = Array.isArray(composed) ? composed : [];
+    const saved = Array.isArray(personVal) ? personVal : [];
+    const own = JSON.stringify(saved) !== JSON.stringify(list);
+    const update = (next, cx) => {
+      this.change((p) => {
+        if (next.length === 0) delete p.font_fallbacks;
+        else p.font_fallbacks = next;
+      }, cx);
+    };
+    const move = (idx, dir, cx) => {
+      const target = idx + dir;
+      if (target < 0 || target >= list.length) return;
+      const next = [...list];
+      [next[idx], next[target]] = [next[target], next[idx]];
+      update(next, cx);
+    };
+    const remove = (idx, cx) => update(list.filter((_, i) => i !== idx), cx);
+    const chip = (name, i) =>
+      h_flex()
+        .id(`st-fb-${i}`)
+        .items_center()
+        .gap(6)
+        .px(10)
+        .py(4)
+        .rounded(7)
+        .border_1()
+        .border_color(t.border)
+        .bg(t.raised)
+        .child(div().text_size(11.5).text_color(t.dim).child(`${i + 1}.`))
+        .child(div().font_family(name).text_size(13).text_color(t.foreground).child(name))
+        .when(i > 0, (el) =>
+          el.child(
+            div()
+              .id(`st-fb-up-${i}`)
+              .px(3)
+              .rounded(4)
+              .text_size(12)
+              .text_color(t.muted)
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hover).text_color(t.foreground))
+              .on_click((_e, cx) => move(i, -1, cx))
+              .child("←"),
+          ),
+        )
+        .when(i < list.length - 1, (el) =>
+          el.child(
+            div()
+              .id(`st-fb-dn-${i}`)
+              .px(3)
+              .rounded(4)
+              .text_size(12)
+              .text_color(t.muted)
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hover).text_color(t.foreground))
+              .on_click((_e, cx) => move(i, 1, cx))
+              .child("→"),
+          ),
+        )
+        .child(
+          div()
+            .id(`st-fb-rm-${i}`)
+            .px(3)
+            .rounded(4)
+            .text_size(12.5)
+            .text_color(t.muted)
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .on_click((_e, cx) => remove(i, cx))
+            .child("×"),
+        );
+    return v_flex()
+      .w_full()
+      .child(
+        this.row(
+          t,
+          "フォールバックフォント（日本語など）",
+          own
+            ? "このレイアウトは独自の値を使います。ここで設定した値は他のレイアウトに反映されます。"
+            : "ターミナルフォントに含まれない文字（日本語など）を優先順に表示します。",
+          h_flex()
+            .gap(8)
+            .items_center()
+            .when(list.length === 0, (el) => el.child(div().text_size(12.5).text_color(t.dim).child("システム既定")))
+            .child(this.fontFallbackAddButton(t, list)),
+        ),
+      )
+      .when(list.length > 0, (el) =>
+        el.child(
+          h_flex()
+            .flex_wrap()
+            .gap(6)
+            .pb(10)
+            .children(list.map(chip)),
+        ),
       );
   }
 
@@ -504,7 +689,7 @@ export default class Settings extends View {
           this.row(
             t,
             title,
-            own(which, family, def) ? "This layout sets its own; yours shows in the others." : null,
+            own(which, family, def) ? "このレイアウトは独自の値を使います。ここで設定した値は他のレイアウトに反映されます。" : null,
             h_flex()
               .gap(8)
               .items_center()
@@ -515,66 +700,67 @@ export default class Settings extends View {
         );
     return v_flex()
       .w_full()
-      .child(this.heading(t, "Layout"))
+      .child(this.heading(t, "レイアウト"))
       .child(this.layoutPicker(t, cx))
       .child(div().h(18))
-      .child(this.heading(t, "Theme"))
-      .child(this.row(t, "Appearance", "Light or dark, or as your system is now.", this.appearancePicker(t, cx)))
-      .child(div().pt(12).pb(8).text_size(12.5).text_color(t.dim).child("For the layout you're in: each layout keeps its own light and dark theme."))
-      .child(div().pb(6).text_size(12.5).font_medium().text_color(t.muted).child("Dark"))
+      .child(this.heading(t, "テーマ"))
+      .child(this.row(t, "外観モード", "ライト、ダーク、またはシステム設定に従います。", this.appearancePicker(t, cx)))
+      .child(div().pt(12).pb(8).text_size(12.5).text_color(t.dim).child("現在のレイアウト向け設定: レイアウトごとにライト・ダークのテーマが保持されます。"))
+      .child(div().pb(6).text_size(12.5).font_medium().text_color(t.muted).child("ダーク"))
       .child(this.themePicker(t, false))
-      .child(div().pt(10).pb(6).text_size(12.5).font_medium().text_color(t.muted).child("Light"))
+      .child(div().pt(10).pb(6).text_size(12.5).font_medium().text_color(t.muted).child("ライト"))
       .child(this.themePicker(t, true))
       .child(div().h(18))
-      .child(this.heading(t, "Size and fonts"))
+      .child(this.heading(t, "サイズとフォント"))
       .child(
         this.row(
           t,
-          "Zoom",
-          "Everything: terminals, panels, text.",
+          "ズーム",
+          "ターミナル、パネル、テキストを含む全体を拡大縮小します。",
           h_flex()
             .gap(8)
             .items_center()
             .child(this.stepper(t, "st-zoom", `${Math.round(s.zoom * 100)}%`, () => run("app.zoom_out"), () => run("app.zoom_in")))
-            .child(this.button(t, "st-zoom-reset", "Reset", () => run("app.zoom_reset"))),
+            .child(this.button(t, "st-zoom-reset", "リセット", () => run("app.zoom_reset"))),
         ),
       )
-      .child(fontRow("font", "font_size", "Terminal font", s.font_family, DEFAULT_FONT, s.font_size))
+      .child(fontRow("font", "font_size", "ターミナルフォント", s.font_family, DEFAULT_FONT, s.font_size))
+      .child(this.fontFallbacksRow(t, s.font_fallbacks, p.font_fallbacks))
       .child(
         this.row(
           t,
-          "Terminal font weight",
-          own("font_weight", s.font_weight, 500) ? "This layout sets its own; yours shows in the others." : `Bold text is ${s.font_weight_bold ?? 700} (font_weight_bold in settings.json).`,
+          "ターミナルフォントの太さ",
+          own("font_weight", s.font_weight, 500) ? "このレイアウトは独自の値を使います。ここで設定した値は他のレイアウトに反映されます。" : `太字は ${s.font_weight_bold ?? 700} です（settings.json の font_weight_bold）。`,
           this.stepper(t, "st-font_weight", `${s.font_weight}`, (_e, cx) => step("font_weight", s.font_weight, -100, 100, 900, cx), (_e, cx) => step("font_weight", s.font_weight, 100, 100, 900, cx)),
         ),
       )
       .children([
-        ["terminal_line_height", "Terminal line height", 0.8, 2, 0.1],
-        ["terminal_cell_width", "Terminal cell width", 0.8, 2, 0.05],
-        ["terminal_scroll_speed", "Terminal scroll speed", 0.1, 5, 0.1],
+        ["terminal_line_height", "ターミナルの行の高さ", 0.8, 2, 0.1],
+        ["terminal_cell_width", "ターミナルの文字幅", 0.8, 2, 0.05],
+        ["terminal_scroll_speed", "ターミナルのスクロール速度", 0.1, 5, 0.1],
       ].map(([key, title, min, max, step]) => {
         const by = (d) => (_e, cx) => this.change((q) => (q[key] = Math.max(min, Math.min(max, Math.round(Math.round(((q[key] ?? s[key]) + d) / step) * step * 100) / 100))), cx);
         return this.row(
           t, title,
-          own(key, s[key], 1) ? "This layout sets its own; yours shows in the others." : null,
+          own(key, s[key], 1) ? "このレイアウトは独自の値を使います。ここで設定した値は他のレイアウトに反映されます。" : null,
           this.stepper(t, `st-${key}`, `${Math.round(s[key] * 100)}%`, by(-step), by(step)),
         );
       }))
-      .child(fontRow("ui_font", null, "Interface font", s.ui_font_family, DEFAULT_UI_FONT));
+      .child(fontRow("ui_font", null, "インターフェースフォント", s.ui_font_family, DEFAULT_UI_FONT));
   }
 
   keyboard(t) {
     const choices = [
-      ["auto", "Automatic (Alt on US keyboards)"],
+      ["auto", "自動（USキーボードではAlt）"],
       ["on", "Alt"],
-      ["off", "Types characters"],
-      ["left", "Left Option is Alt"],
-      ["right", "Right Option is Alt"],
+      ["off", "記号・文字入力"],
+      ["left", "左OptionをAltにする"],
+      ["right", "右OptionをAltにする"],
     ];
     return v_flex()
       .w_full()
-      .child(this.heading(t, "Option key"))
-      .child(div().pb(12).text_size(13).text_color(t.dim).child("Use Option for terminal shortcuts or to type accents and special characters."))
+      .child(this.heading(t, "Optionキー"))
+      .child(div().pb(12).text_size(13).text_color(t.dim).child("Optionキーをターミナルのショートカットに使うか、アクセントや特殊文字の入力に使うかを設定します。"))
       .children(choices.map(([value, label]) => {
         const on = (this.person.option_as_alt ?? "auto") === value;
         return h_flex()
@@ -599,9 +785,9 @@ export default class Settings extends View {
     this.machineLoading = true;
     try {
       const r = await hc(["machine", "ls", "--json"]);
-      if (r.code !== 0) throw new Error(r.stderr || r.stdout || "Couldn't read machines.");
+      if (r.code !== 0) throw new Error(r.stderr || r.stdout || "マシン情報を読み込めませんでした。");
       const list = JSON.parse(r.stdout).machines;
-      if (!Array.isArray(list)) throw new Error("Couldn't read machines.");
+      if (!Array.isArray(list)) throw new Error("マシン情報を読み込めませんでした。");
       this.machineList = list.filter((m) => !m.temporary);
       this.machineError = null;
     } catch (e) {
@@ -626,10 +812,10 @@ export default class Settings extends View {
         const r = await hc(args);
         let payload = null;
         try { payload = JSON.parse(r.stdout || r.stderr); } catch {}
-        if (r.code !== 0) throw new Error(payload?.error?.message || (r.stderr || r.stdout || "It didn't work.").trim());
+        if (r.code !== 0) throw new Error(payload?.error?.message || (r.stderr || r.stdout || "処理に失敗しました。").trim());
         const message = action === "update"
-          ? `Updated ${machine}${payload?.version ? ` to hc ${payload.version}` : ""}; its terminals kept running.`
-          : action === "rename" ? `Renamed ${machine} to ${name.trim()}.` : `Removed ${machine}; its terminals keep running there.`;
+          ? `${machine} を更新しました${payload?.version ? `（hc ${payload.version}）` : ""}。ターミナルは停止せず実行を維持しています。`
+          : action === "rename" ? `${machine} の名前を ${name.trim()} に変更しました。` : `${machine} を削除しました。ターミナルは対象マシン上でそのまま実行されます。`;
         if (action === "update") this.machineResults[machine] = { message, ok: true };
         else this.machineNotice = message;
       } catch (e) {
@@ -663,14 +849,14 @@ export default class Settings extends View {
   machineRow(t, m, localVersion) {
     const busy = this.machineBusy[m.name];
     const edit = this.machineEdit?.machine === m.name ? this.machineEdit : null;
-    const state = String(m.state ?? "unknown").replace(/[_-]/g, " ");
+    const state = STATE_LABELS[m.state] ?? String(m.state ?? "unknown").replace(/[_-]/g, " ");
     const color = ["connected", "online"].includes(m.state) ? t.ansi2 : ["connecting", "reconnecting"].includes(m.state) ? t.working : t.blocked;
     const result = this.machineResults[m.name];
     const controls = h_flex().gap(6).items_center();
-    if (busy) controls.child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900)).child(div().text_size(12).text_color(t.muted).child(busy === "update" ? "Updating…" : busy === "rename" ? "Renaming…" : "Removing…"));
+    if (busy) controls.child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900)).child(div().text_size(12).text_color(t.muted).child(busy === "update" ? "更新中…" : busy === "rename" ? "名前を変更中…" : "削除中…"));
     else {
-      if (this.olderCore(m.version, localVersion)) controls.child(this.button(t, `st-m-update-${m.name}`, "Update", (_e, cx) => this.machineAction(m.name, "update", cx)));
-      for (const [action, label] of [["rename", "Rename"], ["rm", "Remove"]]) {
+      if (this.olderCore(m.version, localVersion)) controls.child(this.button(t, `st-m-update-${m.name}`, "更新", (_e, cx) => this.machineAction(m.name, "update", cx)));
+      for (const [action, label] of [["rename", "名前を変更"], ["rm", "削除"]]) {
         controls.child(this.button(t, `st-m-${action}-${m.name}`, label, (_e, cx) => {
           this.machineEdit = { machine: m.name, action, name: m.name };
           if (action === "rename") {
@@ -688,34 +874,34 @@ export default class Settings extends View {
         .child(div().w(7).h(7).flex_none().rounded(4).bg(color))
         .child(v_flex().flex_1().min_w(0).gap(3)
           .child(div().text_size(14).text_color(t.foreground).child(m.name))
-          .child(div().text_size(12.5).text_color(t.dim).child(`${m.target ?? ""} · ${state} · ${m.version ? `hc ${m.version}` : "hc version unknown"}`)))
+          .child(div().text_size(12.5).text_color(t.dim).child(`${m.target ?? ""} · ${state} · ${m.version ? `hc ${m.version}` : "hc バージョン不明"}`)))
         .when(m.keeps_running_after_logout === false, el => el.child(div().id(`st-m-logout-${m.name}`)
-          .text_color(t.blocked).cursor_pointer().tooltip("Agents stop when you disconnect. Click for the fix.")
+          .text_color(t.blocked).cursor_pointer().tooltip("切断時にエージェントが停止します。クリックして対処方法を確認してください。")
           .on_click(() => run("mod.open", { name: "machine-add" })).child("⚠")))
         .child(controls.flex_none()));
     if (m.state === "needs_login") {
       const command = `hc machine login ${m.name}`;
       row.child(v_flex().gap(5)
-        .child(div().text_size(12.5).text_color(t.blocked).child("needs a login: run"))
+        .child(div().text_size(12.5).text_color(t.blocked).child("ログインが必要です。以下を実行してください:"))
         .child(h_flex().gap(8).items_center()
           .child(div().flex_1().min_w(0).text_size(12.5).text_color(t.foreground).child(command))
-          .child(this.button(t, `st-m-login-copy-${m.name}`, this.copiedLogin === command ? "Copied" : "Copy", (_e, cx) => {
+          .child(this.button(t, `st-m-login-copy-${m.name}`, this.copiedLogin === command ? "コピー完了" : "コピー", (_e, cx) => {
             cx.write_to_clipboard(command);
             this.copiedLogin = command;
             cx.notify();
           }))));
     }
-    if (busy === "update") row.child(div().text_size(12.5).text_color(t.dim).child("Copying this computer's herdr-core. Its terminals keep running."));
+    if (busy === "update") row.child(div().text_size(12.5).text_color(t.dim).child("このコンピューターの herdr-core をコピーしています。ターミナルは停止せず実行されます。"));
     if (edit && !busy) {
-      const cancel = this.button(t, `st-m-cancel-${m.name}`, "Cancel", (_e, cx) => { this.machineEdit = null; this.handle.focus(); cx.notify(); });
+      const cancel = this.button(t, `st-m-cancel-${m.name}`, "キャンセル", (_e, cx) => { this.machineEdit = null; this.handle.focus(); cx.notify(); });
       if (edit.action === "rm") row.child(v_flex().gap(8)
-        .child(div().text_size(12.5).text_color(t.muted).child(`Remove ${m.name}? Its terminals keep running there.`))
-        .child(h_flex().gap(6).child(cancel).child(this.button(t, `st-m-confirm-${m.name}`, "Remove machine", (_e, cx) => this.machineAction(m.name, "rm", cx)))));
+        .child(div().text_size(12.5).text_color(t.muted).child(`${m.name} を削除しますか？ターミナルは対象マシン上でそのまま実行されます。`))
+        .child(h_flex().gap(6).child(cancel).child(this.button(t, `st-m-confirm-${m.name}`, "マシンを削除", (_e, cx) => this.machineAction(m.name, "rm", cx)))));
       else row.child(v_flex().gap(6)
-        .child(div().text_size(12).text_color(t.dim).child("New name (addresses using the old name stop working)"))
+        .child(div().text_size(12).text_color(t.dim).child("新しい名前（古い名前を使ったアドレスは無効になります）"))
         .child(h_flex().gap(6).items_center()
           .child(Input.new(this.renameInput).flex_1().min_w(0).h(32).px(10).rounded(7).border_1().border_color(this.renameFocused ? t.accent : t.input).bg(t.background).text_size(13).text_color(t.foreground))
-          .child(cancel).child(this.button(t, `st-m-save-${m.name}`, "Save", (_e, cx) => this.machineAction(m.name, "rename", cx, edit.name)))));
+          .child(cancel).child(this.button(t, `st-m-save-${m.name}`, "保存", (_e, cx) => this.machineAction(m.name, "rename", cx, edit.name)))));
     }
     if (result) row.child(div().text_size(12.5).text_color(result.ok ? t.ansi2 : t.blocked).child(result.message));
     return row;
@@ -724,15 +910,15 @@ export default class Settings extends View {
   machines(t) {
     const version = updates().core.version;
     return v_flex().w_full()
-      .child(this.heading(t, "Machines"))
-      .child(div().pb(8).text_size(12.5).line_height("18px").text_color(t.dim).child("Your computers, reached over ssh. Their terminals keep running when you disconnect."))
-      .child(this.row(t, "This computer", `Connected · ${version ? `hc ${version}` : "hc version unknown"}`, div().w(7).h(7).rounded(4).bg(t.ansi2)))
+      .child(this.heading(t, "マシン"))
+      .child(div().pb(8).text_size(12.5).line_height("18px").text_color(t.dim).child("SSHで接続されたマシン。切断してもターミナルはバックグラウンドで実行され続けます。"))
+      .child(this.row(t, "このコンピューター", `接続済み · ${version ? `hc ${version}` : "hc バージョン不明"}`, div().w(7).h(7).rounded(4).bg(t.ansi2)))
       .children((this.machineList ?? []).map((m) => this.machineRow(t, m, version)))
-      .when(this.machineList === null && !this.machineError, (el) => el.child(h_flex().py(14).gap(8).items_center().child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900)).child(div().text_size(12.5).text_color(t.dim).child("Reading machines…"))))
-      .when(this.machineList?.length === 0, (el) => el.child(div().py(14).text_size(12.5).text_color(t.dim).child("No other machines yet.")))
+      .when(this.machineList === null && !this.machineError, (el) => el.child(h_flex().py(14).gap(8).items_center().child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900)).child(div().text_size(12.5).text_color(t.dim).child("マシン情報を取得中…"))))
+      .when(this.machineList?.length === 0, (el) => el.child(div().py(14).text_size(12.5).text_color(t.dim).child("追加されたマシンはまだありません。")))
       .when(Boolean(this.machineError), (el) => el.child(div().py(10).text_size(12.5).text_color(t.blocked).child(this.machineError)))
       .when(Boolean(this.machineNotice), (el) => el.child(div().py(10).text_size(12.5).text_color(t.ansi2).child(this.machineNotice)))
-      .child(h_flex().pt(16).child(this.button(t, "st-m-add", "Add a machine", () => run("mod.open", { name: "machine-add" }))));
+      .child(h_flex().pt(16).child(this.button(t, "st-m-add", "マシンを追加", () => run("mod.open", { name: "machine-add" }))));
   }
 
   // Alerts ---------------------------------------------------------------
@@ -740,21 +926,21 @@ export default class Settings extends View {
   alerts(t) {
     const sounds = this.person.sounds ?? {};
     const on = sounds.enabled !== false;
-    const file = (f) => (f ? f.split(/[\\/]/).pop() : "Herdr's sound");
+    const file = (f) => (f ? f.split(/[\\/]/).pop() : "Herdr デフォルト音");
     return v_flex()
       .w_full()
-      .child(this.heading(t, "Sounds"))
+      .child(this.heading(t, "サウンド"))
       .child(
         this.row(
           t,
-          "Play sounds",
-          "When an agent needs you, and when one finishes while you're not looking. A note shows in the corner either way.",
+          "サウンドを再生",
+          "エージェントが応答を求めているとき、および画面を見ていない間に終了したときに音を鳴らします。音の有無にかかわらず画面隅に通知が表示されます。",
           this.toggle(t, "st-sounds", on, (_e, cx) => this.change((p) => (p.sounds = { ...(p.sounds ?? {}), enabled: !on }), cx)),
         ),
       )
-      .child(this.row(t, "An agent needs you", file(sounds.blocked), this.button(t, "st-play-blocked", "Play", () => playSound("blocked"))))
-      .child(this.row(t, "An agent finished", file(sounds.done), this.button(t, "st-play-done", "Play", () => playSound("done"))))
-      .child(div().pt(12).text_size(12.5).line_height("18px").text_color(t.dim).child("Want your own sounds? Ask your agent to set sounds.done and sounds.blocked in settings.json to an MP3."));
+      .child(this.row(t, "エージェントの応答待ち", file(sounds.blocked), this.button(t, "st-play-blocked", "再生", () => playSound("blocked"))))
+      .child(this.row(t, "エージェントの処理完了", file(sounds.done), this.button(t, "st-play-done", "再生", () => playSound("done"))))
+      .child(div().pt(12).text_size(12.5).line_height("18px").text_color(t.dim).child("独自のサウンドを使用したい場合は、settings.json の sounds.done や sounds.blocked にMP3ファイルへのパスを設定するようエージェントに指示してください。"));
   }
 
   // Updates --------------------------------------------------------------
@@ -765,10 +951,10 @@ export default class Settings extends View {
       const d = new Date(secs * 1000);
       return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
     };
-    const checked = u.checked ? ` Checked at ${at(u.checked)}.` : "";
-    const result = u.checking ? "Checking\u2026" : u.checked
-      ? `Up to date.${checked}`
-      : "No successful check. Check your connection and try again.";
+    const checked = u.checked ? ` ${at(u.checked)} に確認済み。` : "";
+    const result = u.checking ? "確認中\u2026" : u.checked
+      ? `最新の状態です。${checked}`
+      : "更新の確認に失敗しました。接続を確認して再試行してください。";
     // Pressed: "Checking\u2026" while it looks, then "Up to date" for a moment
     // (a find changes the row instead). One per row: an element shows once.
     const asked = this.asked && Date.now() - this.asked < 3000;
@@ -776,10 +962,10 @@ export default class Settings extends View {
       !u.checks
         ? null
         : u.checking && this.asked
-          ? div().px(12).py(5).text_size(13).text_color(t.dim).child("Checking\u2026")
+          ? div().px(12).py(5).text_size(13).text_color(t.dim).child("確認中\u2026")
           : asked && u.checked && !u.checking
-            ? div().px(12).py(5).text_size(13).text_color(t.ansi2).child("\u2713 Up to date")
-            : this.button(t, id, "Check now", (_e, cx) => {
+            ? div().px(12).py(5).text_size(13).text_color(t.ansi2).child("\u2713 最新の状態です")
+            : this.button(t, id, "今すぐ確認", (_e, cx) => {
                 this.asked = Date.now();
                 run("app.check_updates");
                 cx.notify();
@@ -787,32 +973,32 @@ export default class Settings extends View {
     const primary = (id, label, f) =>
       div().id(id).px(12).py(5).rounded(7).cursor_pointer().bg(t.accent).text_color(t.accent_foreground).text_size(13).font_semibold().hover((s) => s.opacity(0.9)).on_click(f).child(label);
     const app = !u.app.updates
-      ? ["A build from source: it updates with git, not here.", null]
+      ? ["ソースからのビルドです。git で更新してください（ここでは更新されません）。", null]
       : u.app.ready
-        ? [`${u.app.ready} is ready. Restart to switch now; it also switches when you quit.`, primary("st-app-update", "Restart to update", () => run("app.update"))]
+        ? [`${u.app.ready} の準備ができました。今すぐ再起動して切り替えるか、アプリ終了時に自動で切り替わります。`, primary("st-app-update", "再起動して更新", () => run("app.update"))]
         : [result, check("st-check-app")];
     const c = u.core;
     const core = c.managed
-      ? [`Managed by ${c.managed}: update it there.${c.ready ? ` ${c.ready} is available.` : ""}`, u.checks ? check("st-check-core") : null]
+      ? [`${c.managed} によって管理されています。そちらで更新してください。${c.ready ? `（${c.ready} が利用可能）` : ""}`, u.checks ? check("st-check-core") : null]
       : c.updating
-        ? ["Updating\u2026 your terminals keep running.", null]
+        ? ["更新中\u2026 ターミナルは停止せず実行されます。", null]
         : c.error
-          ? [`The update failed: ${c.error}`, primary("st-core-retry", "Try again", () => run("app.update_core"))]
+          ? [`更新に失敗しました: ${c.error}`, primary("st-core-retry", "再試行", () => run("app.update_core"))]
           : c.ready
-            ? [`${c.ready} is ready. Your terminals keep running through it.`, primary("st-core-update", "Update herdr-core", () => run("app.update_core"))]
+            ? [`${c.ready} の準備ができました。ターミナルは停止せず更新されます。`, primary("st-core-update", "herdr-core をアップデート", () => run("app.update_core"))]
             : u.checks
               ? [result, check("st-check-core")]
-              : ["Not checked: a build from source looks for no updates.", null];
+              : ["未確認: ソースビルドでは更新を確認しません。", null];
     return v_flex()
       .w_full()
       .child(this.heading(t, "Herdr"))
       .child(this.row(t, `Herdr ${u.app.version}`, app[0], h_flex().gap(8).flex_none()
-        .child(this.button(t, "st-whats-new", "What's new", () => { closeOverlay(props()?.overlay); run("app.whats_new"); }))
+        .child(this.button(t, "st-whats-new", "最新情報", () => { closeOverlay(props()?.overlay); run("app.whats_new"); }))
         .when(Boolean(app[1]), (el) => el.child(app[1]))))
       .child(div().h(18))
       .child(this.heading(t, "herdr-core"))
       .child(this.row(t, `herdr-core ${c.version ?? ""}`, core[0], core[1] ?? div()))
-      .child(div().pt(12).text_size(12.5).line_height("18px").text_color(t.dim).child("Herdr looks for both every hour and tells you in the corner. herdr-core runs your terminals, so they keep running through its updates."));
+      .child(div().pt(12).text_size(12.5).line_height("18px").text_color(t.dim).child("Herdr は1時間ごとに両方を確認し、画面の隅でお知らせします。ターミナルは herdr-core が実行しているため、その更新中も動き続けます。"));
   }
 
 
@@ -845,15 +1031,15 @@ export default class Settings extends View {
     const s = telemetry();
     const on = s ? s.setting : this.person.telemetry !== false;
     const at = (secs) => new Date(secs * 1000).toLocaleString();
-    const why = s?.off_because ? `Off for now: ${s.off_because} is set where Herdr started.` : null;
+    const why = s?.off_because ? `現在オフ: Herdr を起動した場所で ${s.off_because} が設定されています。` : null;
     const body = v_flex()
       .w_full()
-      .child(this.heading(t, "Usage data"))
+      .child(this.heading(t, "利用データ"))
       .child(
         this.row(
           t,
-          "Share anonymous usage data",
-          why ?? "Once a day: which agents and features you use, how many spaces and tabs, your system and Herdr's version. Never what's in your terminals, never names of files, folders or projects.",
+          "匿名の利用データを送信",
+          why ?? "1日1回: 使用したエージェントと機能、スペースとタブの数、システムと Herdr のバージョン。ターミナルの内容、ファイル・フォルダー・プロジェクト名は一切送信しません。",
           this.toggle(t, "st-telemetry", on, (_e, cx) =>
             this.change((p) => {
               if (on) p.telemetry = false;
@@ -865,20 +1051,20 @@ export default class Settings extends View {
       .child(
         this.row(
           t,
-          "What we send",
-          s && !s.sends ? "This build never sends: it's built from source. You can still see what a release would send." : "Exactly what leaves your computer, word for word.",
-          this.button(t, "st-telemetry-show", this.showData ? "Hide" : "Show", (_e, cx) => {
+          "送信内容",
+          s && !s.sends ? "このビルドは一切送信しません（ソースからのビルドのため）。リリース版が送る内容は確認できます。" : "このコンピューターから送信される内容そのままの全文です。",
+          this.button(t, "st-telemetry-show", this.showData ? "非表示" : "表示", (_e, cx) => {
             this.showData = !this.showData;
             cx.notify();
           }),
         ),
       );
     if (!this.showData) return body;
-    if (!s?.enabled) return body.child(div().pt(14).text_size(13).text_color(t.dim).child("Nothing is collected or sent while it's off."));
+    if (!s?.enabled) return body.child(div().pt(14).text_size(13).text_color(t.dim).child("オフの間は何も収集・送信しません。"));
     return body
-      .children(s.queued.map((r, i) => this.report(t, `st-tq-${i}`, `Waiting to send: ${r.day}`, "Sent as is, soon.", r)))
-      .when(Boolean(s.draft), (el) => el.child(this.report(t, "st-td", "Today so far", "A draft: it changes until the day ends (UTC), then goes out once.", s.draft)))
-      .when(Boolean(s.last_sent), (el) => el.child(this.report(t, "st-tl", `Last sent: ${s.last_sent.report.day}`, `Sent ${at(s.last_sent.at)}.`, s.last_sent.report)));
+      .children(s.queued.map((r, i) => this.report(t, `st-tq-${i}`, `送信待ち: ${r.day}`, "このまま送信されます。", r)))
+      .when(Boolean(s.draft), (el) => el.child(this.report(t, "st-td", "今日の分（途中経過）", "下書きです。1日の終わり（UTC）まで変わり、その後1回送信されます。", s.draft)))
+      .when(Boolean(s.last_sent), (el) => el.child(this.report(t, "st-tl", `前回の送信: ${s.last_sent.report.day}`, `${at(s.last_sent.at)} に送信しました。`, s.last_sent.report)));
   }
 
   // ----------------------------------------------------------------------
@@ -894,7 +1080,7 @@ export default class Settings extends View {
       .gap(2)
       .border_r(1)
       .border_color(t.border)
-      .child(div().px(10).pt(6).pb(12).text_size(16).font_semibold().text_color(t.foreground).child("Settings"))
+      .child(div().px(10).pt(6).pb(12).text_size(16).font_semibold().text_color(t.foreground).child("設定"))
       .children(
         SECTIONS.map((s) => {
           const on = s.id === this.section;
@@ -952,7 +1138,7 @@ export default class Settings extends View {
         cx.stop_propagation();
         cx.notify();
       })
-      .child(nav.h_full().child(div().flex_1()).child(this.button(t, "st-feedback", "Send feedback", () => { closeOverlay(props()?.overlay); run("app.feedback"); })))
+      .child(nav.h_full().child(div().flex_1()).child(this.button(t, "st-feedback", "フィードバックを送信", () => { closeOverlay(props()?.overlay); run("app.feedback"); })))
       .child(
         // A bar that always shows: the pages are taller than the dialog and
         // people should see that they scroll.

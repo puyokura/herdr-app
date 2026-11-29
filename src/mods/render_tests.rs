@@ -684,7 +684,7 @@ fn windows_tab_buttons_use_matching_vector_icons(cx: &mut TestAppContext) {
 fn font_pickers_contain_scroll_on_the_wrapper(cx: &mut TestAppContext) {
     cx.update(herdr_shell::init);
     let staged = Staged::new();
-    for which in ["font", "ui_font"] {
+    for which in ["font", "ui_font", "font_fallbacks"] {
         let mut p = props();
         p["section"] = json!("look");
         let tree = describe(
@@ -1221,8 +1221,8 @@ fn rebuilt_machine_offers_connect_only_for_identity_mismatch(cx: &mut TestAppCon
         );
         let tree = describe(cx, &staged, "mods/spaces", false, props(), updates("current", "current"), Some(&setup)).unwrap();
         assert_eq!(tree.contains("machine-connect-cloud"), offered, "{state}/{why}: {tree}");
-        assert_eq!(tree.contains("rebuilt ·"), offered, "{tree}");
-        assert_eq!(tree.contains("This machine was rebuilt or replaced. Click to connect to the new one."), offered, "{tree}");
+        assert_eq!(tree.contains("再構築済み ·"), offered, "{tree}");
+        assert_eq!(tree.contains("このマシンは再構築または交換されました。クリックして新しいマシンに接続します。"), offered, "{tree}");
         assert!(!tree.contains("machine-reconnect-"), "reconnect belongs in the machine row: {tree}");
     }
 }
@@ -1234,7 +1234,7 @@ fn machine_logout_warning_tracks_current_remote_state(cx: &mut TestAppContext) {
     for state in ["false", "true", "null", "undefined"] {
         let setup = format!("this.hosts = []; this.added = [{{name:'cloud', target:'host', keeps_running_after_logout:{state}, logout_linger_user:'-alice'}}];");
         let tree = describe(cx, &staged, "mods/machine-add", false, props(), updates("current", "current"), Some(&setup)).unwrap();
-        assert_eq!(tree.contains("Agents on cloud stop when you disconnect"), state == "false", "{tree}");
+        assert_eq!(tree.contains("cloud のエージェントは切断時に停止します"), state == "false", "{tree}");
         assert_eq!(tree.contains("ma-logout-copy-cloud"), state == "false", "{tree}");
         if state == "false" { assert!(tree.contains("sudo loginctl enable-linger -- -alice"), "{tree}"); }
         let setup = format!("this.machines = [{{name:'cloud', target:'host', state:'connected', keeps_running_after_logout:{state}}}];");
@@ -1369,11 +1369,11 @@ fn settings_sections_and_updates(cx: &mut TestAppContext) {
         let setup = asked.then_some("this.asked = Date.now();");
         let tree = describe(cx, &staged, "frame/settings", true, p, u, setup).unwrap();
         let succeeded = !checking && checked.is_some();
-        assert_eq!(tree.contains("Up to date"), succeeded, "success requires a completed, successful check: {tree}");
+        assert_eq!(tree.contains("最新の状態です"), succeeded, "success requires a completed, successful check: {tree}");
         if !checking && checked.is_none() {
             assert!(tree.contains("check-app") && tree.contains("check-core"), "failed checks must remain retryable: {tree}");
         }
-        assert!(tree.contains(if checking { "Checking" } else if succeeded { "Up to date" } else { "Check your connection" }), "check status missing: {tree}");
+        assert!(tree.contains(if checking { "確認中" } else if succeeded { "最新の状態です" } else { "接続を確認して再試行" }), "check status missing: {tree}");
     }
     eprintln!("27 settings cases, each twice: {:?}", start.elapsed());
 }
@@ -1483,8 +1483,8 @@ fn settings_keep_notes_in_the_whats_new_window(cx: &mut TestAppContext) {
     p["notes"] = notes;
     let tree = describe(cx, &staged, "frame/whatsnew", true, p, update, None).unwrap();
     assert!(tree.contains("Newest details") && tree.contains("Older details"));
-    assert!(tree.contains("Also fixed") && tree.contains("Newest fix"));
-    assert!(tree.contains("Oct 26") && !tree.contains("2026-10-26"));
+    assert!(tree.contains("その他の修正") && tree.contains("Newest fix"));
+    assert!(tree.contains("10月26日") && !tree.contains("2026-10-26"));
 }
 
 #[gpui::test]
@@ -1503,7 +1503,7 @@ fn local_state_and_overlay_initial_descriptions(cx: &mut TestAppContext) {
             Some(&format!("this.page = {page};")),
         )
         .unwrap();
-        let expected = ["Herdr runs your terminals in the background", "Add your other machines", "Choose your panels", "Make it yours"][page - 1];
+        let expected = ["Herdr はバックグラウンドでターミナルを実行します", "他のマシンを追加", "パネルの選択", "自分好みにカスタマイズ"][page - 1];
         assert!(tree.contains(expected), "welcome page {page}: {tree}");
     }
     for setup in ["", "this.sent = true;", "this.error = 'Fixture error';"] {
@@ -1525,7 +1525,7 @@ fn local_state_and_overlay_initial_descriptions(cx: &mut TestAppContext) {
             );
         } else {
             assert!(
-                tree.contains(if setup.contains("sent") { "Sent. Thanks" } else { "Fixture error" }),
+                tree.contains(if setup.contains("sent") { "送信しました。" } else { "Fixture error" }),
                 "{tree}"
             );
         }
@@ -1542,7 +1542,7 @@ fn local_state_and_overlay_initial_descriptions(cx: &mut TestAppContext) {
         )
         .unwrap();
         // The query sits in a native text field; what the list shows tells it apart.
-        let expected = if query == "settings" { "Settings" } else { "Nothing matches" };
+        let expected = if query == "settings" { "設定" } else { "一致するコマンドはありません" };
         assert!(tree.contains(expected), "palette query {query}: {tree}");
     }
     // Reviewed overlay contract table, not extracted from arbitrary JS call sites.
@@ -1572,7 +1572,7 @@ fn local_state_and_overlay_initial_descriptions(cx: &mut TestAppContext) {
         let tree = describe(cx, &staged, entry, true, p, updates("current", "current"), None).unwrap();
         if patch["tab"] == "pane" {
             let at = |label: &str| tree.find(label).unwrap_or_else(|| panic!("{label} missing: {tree}"));
-            assert!(at("Rename") < at("Split right"), "Rename leads the pane menu: {tree}");
+            assert!(at("名前の変更") < at("右に分割"), "Rename leads the pane menu: {tree}");
         }
     }
     eprintln!("18 local-state/overlay cases, each twice: {:?}", start.elapsed());
@@ -1694,7 +1694,7 @@ fn status_bar_shows_the_real_palette_key(cx: &mut TestAppContext) {
     let mut unbound = fixture(true, props(), updates("current", "current"));
     unbound.insert("keys".into(), json!([{"section":"global","keys":"ctrl-k","action":"app.help"}]));
     let tree = describe_with_values(cx, &staged, "mods/workspace-status", unbound, None).unwrap();
-    assert!(tree.contains("commands"), "unbound hint still offers commands: {tree}");
+    assert!(tree.contains("コマンド"), "unbound hint still offers commands: {tree}");
     assert!(!tree.contains("Shift P"), "unbound hint must not invent a key: {tree}");
 }
 
@@ -1707,12 +1707,12 @@ fn status_bar_counts_agents_in_the_singular_and_the_plural(cx: &mut TestAppConte
     let mut one = fixture(true, props(), updates("current", "current"));
     one.insert("agents".into(), json!([agent(1)]));
     let tree = describe_with_values(cx, &staged, "mods/workspace-status", one, None).unwrap();
-    assert!(tree.contains("1 agent") && !tree.contains("1 agents"), "one agent is singular: {tree}");
-    assert!(tree.contains("1 needs you"), "one blocked agent needs you: {tree}");
+    assert!(tree.contains("1 件のエージェント"), "one agent is rendered: {tree}");
+    assert!(tree.contains("1 件が応答待ち"), "one blocked agent needs you: {tree}");
 
     let mut two = fixture(true, props(), updates("current", "current"));
     two.insert("agents".into(), json!([agent(1), agent(2)]));
     let tree = describe_with_values(cx, &staged, "mods/workspace-status", two, None).unwrap();
-    assert!(tree.contains("2 agents"), "two agents are plural: {tree}");
-    assert!(tree.contains("2 need you") && !tree.contains("2 needs you"), "two blocked agents need you: {tree}");
+    assert!(tree.contains("2 件のエージェント"), "two agents are rendered: {tree}");
+    assert!(tree.contains("2 件が応答待ち"), "two blocked agents need you: {tree}");
 }

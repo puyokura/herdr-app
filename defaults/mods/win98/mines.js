@@ -4,6 +4,7 @@ import { shared, setShared } from "herdr";
 import { unit, root, C, bevel, button, win, icon, label, own, apps, setApp, openMenu, openDialog, sfx, ASSETS } from "./kit.js";
 
 const LEVELS = { beginner: [9, 9, 10], intermediate: [16, 16, 40], expert: [30, 16, 99] };
+const LEVEL_LABEL = { beginner: "初級(&B)", intermediate: "中級(&I)", expert: "上級(&E)" };
 const COLORS = [C.face, "#0000ff", "#008000", "#ff0000", "#000080", "#800000", "#008080", "#000000", "#808080"];
 const SEGMENTS = ["abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"];
 const SEG_RECTS = [[2, 1, 7, 2], [9, 3, 2, 7], [9, 12, 2, 7], [2, 19, 7, 2], [0, 12, 2, 7], [0, 3, 2, 7], [2, 10, 7, 2]];
@@ -119,24 +120,24 @@ export default class Mines {
       if (cmd === "marks" && !this.options.marks) this.cells.forEach((c) => { if (c.mark === 2) c.mark = 0; });
       this.save();
     } else if (cmd === "exit") { setApp("mines", null); this.reset(); }
-    else if (cmd === "best") openDialog("message", { title: "Fastest Mine Sweepers", text: ["Beginner", "Intermediate", "Expert"].map((s) => `${s}: ${this.options.best[s.toLowerCase()] ?? 999} seconds`).join("\n") });
+    else if (cmd === "best") openDialog("message", { title: "ベスト タイム", text: [["初級", "beginner"], ["中級", "intermediate"], ["上級", "expert"]].map(([s, k]) => `${s}: ${this.options.best[k] ?? 999} 秒`).join("\n") });
   }
 
   menuItems(help) {
     if (help) return [
-      { label: "&Contents", act: { run: ["app.help"] } },
+      { label: "目次(&C)", act: { run: ["app.help"] } },
       { sep: true },
-      { label: "&About Mines...", act: { dialog: { kind: "message", title: "About Mines", text: "Mines\nHerdr 98\n\nFind all the mines without uncovering one.\nRight-click to mark a mine. Double-click a number to clear its neighbors." } } },
+      { label: "バージョン情報(&A)...", act: { dialog: { kind: "message", title: "マインスイーパのバージョン情報", text: "マインスイーパ\nHerdr 98\n\n地雷を踏まないようにすべてのマスを開けてください。\n右クリックで地雷の目印（旗）を付けます。数字をダブルクリックすると周囲のマスを開けます。" } } },
     ];
     const item = (name, cmd, extra = {}) => ({ label: name, ...extra, act: { shared: ["win98.mines.req", { cmd, t: Date.now() }] } });
-    return [item("&New", "new", { shortcut: "F2" }), { sep: true },
-      ...Object.keys(LEVELS).map((level) => item(`&${level[0].toUpperCase()}${level.slice(1)}`, level, { radio: level === this.options.level })),
-      { sep: true }, item("&Marks (?)", "marks", { checked: this.options.marks }), item("&Color", "color", { checked: this.options.color }), item("&Sound", "sound", { checked: this.options.sound }),
-      { sep: true }, item("&Best Times...", "best"), { sep: true }, item("E&xit", "exit")];
+    return [item("新規(&N)", "new", { shortcut: "F2" }), { sep: true },
+      ...Object.keys(LEVELS).map((level) => item(LEVEL_LABEL[level], level, { radio: level === this.options.level })),
+      { sep: true }, item("マーク (?) (&M)", "marks", { checked: this.options.marks }), item("カラー(&C)", "color", { checked: this.options.color }), item("サウンド(&S)", "sound", { checked: this.options.sound }),
+      { sep: true }, item("ベスト タイム(&B)...", "best"), { sep: true }, item("終了(&X)", "exit")];
   }
 
   menuBar(u) {
-    return own(h_flex().flex_none().h(u(18)).items_center().children(["&Game", "&Help"].map((name, i) =>
+    return own(h_flex().flex_none().h(u(18)).items_center().children(["ゲーム(&G)", "ヘルプ(&H)"].map((name, i) =>
       bevel(u, shared("win98.menu.owner") === `mines-${i}` ? "well" : "flat", label(name), { pad: [0, 6] }).id(`mines-menu-${i}`).h(u(18)).justify_center()
         .on_mouse_down("left", (e, cx) => {
           cx.stop_propagation();
@@ -192,8 +193,8 @@ export default class Mines {
     const board = bevel(u, "pressed", rows, { pad: 1, bg: C.shadow }).flex_none();
     const body = own(v_flex().flex_none().p(u(5)).gap(u(6)).child(panel).child(board))
       .on_mouse_down_out((_e, cx) => { if (this.held >= 0) { this.held = -1; cx.notify(); } });
-    return root(u, win(u, { id: "mines", title: "Mines", icon: icon(u, "mines", 16), w: this.cols * 16 + 22,
-      controls: [["min", () => setApp("mines", "min"), "Minimize"], ["close", () => { setApp("mines", null); this.reset(); }, "Close"]],
+    return root(u, win(u, { id: "mines", title: "マインスイーパ", icon: icon(u, "mines", 16), w: this.cols * 16 + 22,
+      controls: [["min", () => setApp("mines", "min"), "最小化"], ["close", () => { setApp("mines", null); this.reset(); }, "閉じる"]],
       menu: this.menuBar(u), body,
     }));
   }

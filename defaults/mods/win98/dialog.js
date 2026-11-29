@@ -24,17 +24,17 @@ import {
 import { userName } from "./taskbar.js";
 
 const KIND_TITLE = {
-  run: "Run",
-  shutdown: "Shut Down Herdr",
-  logoff: "Log Off Herdr",
-  about: "About Herdr 98",
-  taskman: "Close Program",
-  display: "Display Properties",
-  datetime: "Date/Time Properties",
-  welcome: "Welcome to Herdr 98",
-  mycomputer: "My Computer",
-  network: "Network Neighborhood",
-  bin: "Recycle Bin",
+  run: "ファイル名を指定して実行",
+  shutdown: "Herdr の終了",
+  logoff: "Herdr のログオフ",
+  about: "バージョン情報 Herdr 98",
+  taskman: "プログラムの強制終了",
+  display: "画面のプロパティ",
+  datetime: "日付と時刻のプロパティ",
+  welcome: "Herdr 98 へようこそ",
+  mycomputer: "マイ コンピュータ",
+  network: "ネットワーク コンピュータ",
+  bin: "ごみ箱",
 };
 
 function lines(text) {
@@ -125,10 +125,10 @@ export default class Dialog {
             .text_size(u(32))
             .line_height(`${u(40)}px`)
             .text_color("#ff9c00")
-            .child("It's now safe to turn off")
-            .child("your computer."),
+            .child("コンピュータの電源を切る準備が")
+            .child("できました。"),
         );
-    const msg = this.p.mode === "shutdown" || this.stage === 0 ? "Herdr is shutting down..." : "Starting Herdr 98...";
+    const msg = this.p.mode === "shutdown" || this.stage === 0 ? "Herdr を終了しています..." : "Herdr 98 を起動しています...";
     return div()
       .size_full()
       .relative()
@@ -316,8 +316,8 @@ export default class Dialog {
   }
 
   frame(u, title, body, o = {}) {
-    const controls = o.help === false ? [] : [["help", () => {}, "Help"]];
-    controls.push(["close", () => this.close(), "Close"]);
+    const controls = o.help === false ? [] : [["help", () => {}, "ヘルプ"]];
+    controls.push(["close", () => this.close(), "閉じる"]);
     return win(u, {
       id: "dlg",
       title,
@@ -335,13 +335,13 @@ export default class Dialog {
     const chips = this.machines.length
       ? v_flex()
           .gap(u(4))
-          .child(label("Computer:"))
+          .child(label("コンピュータ:"))
           .child(
             h_flex()
               .gap(u(10))
               .flex_wrap()
               .children([null, ...this.machines.map((m) => m.name)].map((m, i) =>
-                this.radio(u, `m${i}`, m ?? "This computer", this.machine === m, () => (this.machine = m)),
+                this.radio(u, `m${i}`, m ?? "このコンピュータ", this.machine === m, () => (this.machine = m)),
               )),
           )
       : null;
@@ -356,7 +356,7 @@ export default class Dialog {
           .child(v_flex().flex_1().gap(u(8)).child(v_flex().children(lines(p.text))).child(this.input(u, this.text))),
       )
       .when(Boolean(chips), (el) => el.child(div().pl(u(44)).child(chips)))
-      .child(this.buttons(u, [this.btn(u, "ok", "OK", () => this.ok(), { default: true }), this.btn(u, "cancel", "Cancel", () => this.close())], "end"));
+      .child(this.buttons(u, [this.btn(u, "ok", "OK", () => this.ok(), { default: true }), this.btn(u, "cancel", "キャンセル", () => this.close())], "end"));
   }
 
   renderConfirm(u) {
@@ -394,13 +394,13 @@ export default class Dialog {
           .gap(u(12))
           .items_start()
           .child(icon(u, "run", 32))
-          .child(v_flex().flex_1().children(lines("Type the name of a program, and Herdr will\nopen it for you in a new window."))),
+          .child(v_flex().flex_1().children(lines("実行するプログラム名を入力してください。\n新しいウィンドウで開きます。"))),
       )
       .child(
         h_flex()
           .gap(u(8))
           .items_center()
-          .child(div().w(u(32)).child(label("&Open:")))
+          .child(div().w(u(32)).child(label("名前(&O):")))
           .child(
             h_flex()
               .flex_1()
@@ -416,14 +416,14 @@ export default class Dialog {
       .child(
         this.buttons(u, [
           this.btn(u, "ok", "OK", () => this.ok(), { default: true }),
-          this.btn(u, "cancel", "Cancel", () => this.close()),
-          this.btn(u, "browse", "&Browse...", null, { disabled: true }),
+          this.btn(u, "cancel", "キャンセル", () => this.close()),
+          this.btn(u, "browse", "参照(&B)...", null, { disabled: true }),
         ], "end"),
       );
   }
 
   renderShutdown(u) {
-    const opts = ["&Stand by", "Sh&ut down", "&Restart", "Restart in &DOS mode"];
+    const opts = ["スタンバイ(&S)", "電源を切れる状態にする(&U)", "再起動(&R)", "MS-DOS モードで再起動する(&D)"];
     return v_flex()
       .p(u(10))
       .gap(u(12))
@@ -435,15 +435,15 @@ export default class Dialog {
           .child(
             v_flex()
               .gap(u(8))
-              .child("What do you want the computer to do?")
+              .child("次のうちどれを行いますか?")
               .children(opts.map((o, i) => this.radio(u, `sd${i}`, o, this.choice === i, () => (this.choice = i)))),
           ),
       )
       .child(
         this.buttons(u, [
           this.btn(u, "ok", "OK", () => this.ok(), { default: true }),
-          this.btn(u, "cancel", "Cancel", () => this.close()),
-          this.btn(u, "help", "&Help", () => run("app.help", {})),
+          this.btn(u, "cancel", "キャンセル", () => this.close()),
+          this.btn(u, "help", "ヘルプ(&H)", () => run("app.help", {})),
         ]),
       );
   }
@@ -452,8 +452,8 @@ export default class Dialog {
     return v_flex()
       .p(u(12))
       .gap(u(14))
-      .child(h_flex().gap(u(14)).items_center().child(icon(u, "logoff", 32)).child("Are you sure you want to log off?"))
-      .child(this.buttons(u, [this.btn(u, "yes", "&Yes", () => this.ok(), { default: true }), this.btn(u, "no", "&No", () => this.close())]));
+      .child(h_flex().gap(u(14)).items_center().child(icon(u, "logoff", 32)).child("ログオフしますか?"))
+      .child(this.buttons(u, [this.btn(u, "yes", "はい(&Y)", () => this.ok(), { default: true }), this.btn(u, "no", "いいえ(&N)", () => this.close())]));
   }
 
   renderAbout(u) {
@@ -477,16 +477,16 @@ export default class Dialog {
               .child(`Version ${up?.app?.version ?? "4.10.1998"} Second Edition`)
               .child("Copyright \u00a9 1981-2026 The Herd Corp.")
               .child(div().h(u(6)))
-              .child("This product is licensed to:")
+              .child("使用者:")
               .child(div().pl(u(12)).child(userName()))
-              .child(div().pl(u(12)).child("Personal Use Edition"))
+              .child(div().pl(u(12)).child("個人使用版"))
               .child(div().h(u(6)))
               .child(etch(u))
               .child(div().h(u(4)))
-              .child(`Terminals running:  ${n}`)
-              .child(`Agents at work:  ${a}`)
+              .child(`実行中のターミナル:  ${n}`)
+              .child(`作業中のエージェント:  ${a}`)
               .child(`herdr-core:  ${up?.core?.version ?? "?"}`)
-              .child("Physical memory available to agents:  64.0 MB RAM"),
+              .child("エージェントが使用可能な物理メモリ:  64.0 MB RAM"),
           ),
       )
       .child(this.buttons(u, [this.btn(u, "ok", "OK", () => this.close(), { default: true })], "end"));
@@ -527,22 +527,22 @@ export default class Dialog {
       .child(field(u, list, { pad: [1, 1] }))
       .child(
         v_flex()
-          .children(lines("WARNING: Pressing CTRL+ALT+DEL again will restart your\ncomputer. You will lose unsaved information in all\nprograms that are running.")),
+          .children(lines("警告: CTRL+ALT+DEL キーをもう一度押すと、コンピュータが\n再起動します。実行中のすべてのプログラムで、\n保存されていない情報は失われます。")),
       )
       .child(
         this.buttons(u, [
-          this.btn(u, "end", "&End Task", () => this.endTask(), { default: true }),
-          this.btn(u, "sd", "Sh&ut Down", () => {
+          this.btn(u, "end", "タスクの終了(&E)", () => this.endTask(), { default: true }),
+          this.btn(u, "sd", "シャットダウン(&U)", () => {
             this.close();
             openDialog("shutdown", {});
           }),
-          this.btn(u, "cancel", "Cancel", () => this.close()),
+          this.btn(u, "cancel", "キャンセル", () => this.close()),
         ]),
       );
   }
 
   renderDisplay(u) {
-    const tabs = ["Background", "Effects", "Settings"];
+    const tabs = ["背景", "効果", "設定"];
     const tabRow = h_flex()
       .items_end()
       .pl(u(4))
@@ -576,7 +576,7 @@ export default class Dialog {
         }),
       );
     const desktop = shared("win98.desktop") ?? "#008080";
-    const colors = [["(None)", "#008080"], ["Black", "#000000"], ["Navy", "#000080"], ["Plum", "#5c3566"], ["Forest", "#004000"], ["Clouds", "clouds"]];
+    const colors = [["(なし)", "#008080"], ["ブラック", "#000000"], ["ネイビー", "#000080"], ["プラム", "#5c3566"], ["フォレスト", "#004000"], ["雲", "clouds"]];
     const scaleNow = scale();
     const page = [
       v_flex()
@@ -602,7 +602,7 @@ export default class Dialog {
                 ),
             ),
         )
-        .child(label("&Wallpaper:"))
+        .child(label("壁紙(&W):"))
         .child(
           field(
             u,
@@ -624,18 +624,18 @@ export default class Dialog {
       v_flex()
         .gap(u(10))
         .p(u(6))
-        .child(this.check(u, "snd", "Play &sounds (startup, dialogs, games)", shared("win98.mute") !== true, () => setShared("win98.mute", shared("win98.mute") !== true)))
-        .child(this.check(u, "clippy", "Show the &Office Assistant", shared("win98.clippy") !== "off", () => setShared("win98.clippy", shared("win98.clippy") === "off" ? "on" : "off")))
+        .child(this.check(u, "snd", "サウンドを再生する(&S) (起動、ダイアログ、ゲーム)", shared("win98.mute") !== true, () => setShared("win98.mute", shared("win98.mute") !== true)))
+        .child(this.check(u, "clippy", "アシスタントを表示する(&O)", shared("win98.clippy") !== "off", () => setShared("win98.clippy", shared("win98.clippy") === "off" ? "on" : "off")))
         .child(etch(u))
-        .child(v_flex().text_color(C.gray).children(lines("Sounds also follow Herdr's own setting\n(Control Panel > Alerts)."))),
+        .child(v_flex().text_color(C.gray).children(lines("サウンドは Herdr 本体の設定にも連動します\n(コントロール パネル > 通知)。"))),
       v_flex()
         .gap(u(10))
         .p(u(6))
-        .child(label("Font size:"))
-        .child(this.radio(u, "s1", "&Small Fonts (pixel perfect)", scaleNow === 1, () => setShared("win98.scale", 1)))
-        .child(this.radio(u, "s2", "&Large Fonts (every pixel doubled)", scaleNow === 2, () => setShared("win98.scale", 2)))
+        .child(label("フォント サイズ:"))
+        .child(this.radio(u, "s1", "小さいフォント(&S) (ピクセル等倍)", scaleNow === 1, () => setShared("win98.scale", 1)))
+        .child(this.radio(u, "s2", "大きいフォント(&L) (2倍拡大)", scaleNow === 2, () => setShared("win98.scale", 2)))
         .child(etch(u))
-        .child(v_flex().text_color(C.gray).children(lines(`Herdr's zoom is ${settings()?.zoom ?? 1}x; Herdr 98 draws whole\npixels at any zoom.`))),
+        .child(v_flex().text_color(C.gray).children(lines(`Herdr のズーム倍率は ${settings()?.zoom ?? 1}x です。Herdr 98 は\nどのズームでも整数ピクセルで描画します。`))),
     ][this.page];
     return v_flex()
       .p(u(8))
@@ -646,8 +646,8 @@ export default class Dialog {
       .child(
         this.buttons(u, [
           this.btn(u, "ok", "OK", () => this.close(), { default: true }),
-          this.btn(u, "cancel", "Cancel", () => this.close()),
-          this.btn(u, "apply", "&Apply", null, { disabled: true }),
+          this.btn(u, "cancel", "キャンセル", () => this.close()),
+          this.btn(u, "apply", "適用(&A)", null, { disabled: true }),
         ], "end"),
       );
   }
@@ -666,7 +666,7 @@ export default class Dialog {
     for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
     const cal = v_flex()
       .bg(C.white)
-      .child(h_flex().bg(C.gray).text_color(C.white).children(["S", "M", "T", "W", "T", "F", "S"].map((x) => div().w(u(22)).flex().justify_center().child(x))))
+      .child(h_flex().bg(C.gray).text_color(C.white).children(["日", "月", "火", "水", "木", "金", "土"].map((x) => div().w(u(22)).flex().justify_center().child(x))))
       .children(
         weeks.map((w) =>
           h_flex().children(
@@ -704,8 +704,8 @@ export default class Dialog {
           )
           .child(v_flex().gap(u(6)).items_center().child(clockFace(u, d)).child(field(u, div().w(u(90)).flex().justify_center().child(time)))),
       )
-      .child(div().child(`Time zone: ${timeZone}`))
-      .child(this.buttons(u, [this.btn(u, "ok", "OK", () => this.close(), { default: true }), this.btn(u, "cancel", "Cancel", () => this.close())], "end"));
+      .child(div().child(`タイム ゾーン: ${timeZone}`))
+      .child(this.buttons(u, [this.btn(u, "ok", "OK", () => this.close(), { default: true }), this.btn(u, "cancel", "キャンセル", () => this.close())], "end"));
   }
 
   explorer(u, items, status) {
@@ -747,11 +747,11 @@ export default class Dialog {
             .h(u(200))
             .id("ex-scroll")
             .overflow_y_scroll()
-            .child(items.length ? grid : div().p(u(10)).text_color(C.gray).child("This folder is empty.")),
+            .child(items.length ? grid : div().p(u(10)).text_color(C.gray).child("このフォルダには何もありません。")),
           { pad: [0, 0] },
         ),
       )
-      .child(h_flex().pt(u(2)).gap(u(2)).child(well(u, div().child(status)).flex_1()).child(well(u, h_flex().gap(u(4)).child(icon(u, "computer", 16)).child("My Computer")).w(u(120))));
+      .child(h_flex().pt(u(2)).gap(u(2)).child(well(u, div().child(status)).flex_1()).child(well(u, h_flex().gap(u(4)).child(icon(u, "computer", 16)).child("マイ コンピュータ")).w(u(120))));
   }
 
   renderMyComputer(u) {
@@ -761,31 +761,31 @@ export default class Dialog {
       icon: s.machine ? "netdrive" : "drive",
       act: { run: ["space.select", { id: s.id }] },
     }));
-    items.push({ label: "Control Panel", icon: "control", act: { run: ["app.settings", {}] } });
-    items.push({ label: "Printers", icon: "printer", act: { dialog: { kind: "message", title: "Printers", icon: "error", text: "There are no printers installed.\nPrinting a terminal is a choice, not a feature." } } });
-    return this.explorer(u, items, `${items.length} object(s)`);
+    items.push({ label: "コントロール パネル", icon: "control", act: { run: ["app.settings", {}] } });
+    items.push({ label: "プリンタ", icon: "printer", act: { dialog: { kind: "message", title: "プリンタ", icon: "error", text: "プリンタがインストールされていません。\nターミナルを印刷するのは機能ではなくこだわりです。" } } });
+    return this.explorer(u, items, `${items.length} 個のオブジェクト`);
   }
 
   renderNetwork(u) {
     const items = [
-      { label: "Entire Network", icon: "network", act: null },
-      { label: "This computer", icon: "computer", act: { dialog: { kind: "prompt", title: "New Space", text: "Type a name for the new space:", icon: "folder", command: { name: "space.new", args: { machine: "" } } } } },
+      { label: "ネットワーク全体", icon: "network", act: null },
+      { label: "このコンピュータ", icon: "computer", act: { dialog: { kind: "prompt", title: "新しいスペース", text: "新しいスペースの名前を入力してください:", icon: "folder", command: { name: "space.new", args: { machine: "" } } } } },
       ...this.machines.map((m) => ({
         label: m.name,
         icon: "computer",
-        act: { dialog: { kind: "prompt", title: `New Space on ${m.name}`, text: `Type a name for the new space on ${m.name}:`, icon: "netdrive", command: { name: "space.new", args: { machine: m.name } } } },
+        act: { dialog: { kind: "prompt", title: `${m.name} 上の新しいスペース`, text: `${m.name} 上の新しいスペースの名前を入力してください:`, icon: "netdrive", command: { name: "space.new", args: { machine: m.name } } } },
       })),
     ];
-    return this.explorer(u, items, `${items.length} object(s)`);
+    return this.explorer(u, items, `${items.length} 個のオブジェクト`);
   }
 
   renderWelcome(u) {
     const items = [
-      { icon: "programs", title: "Begin an Agent", text: "Herdr runs your coding agents in windows,\nlike it's 1998 and the future at once.\n\nStart one from Start > Programs > Agents,\nor open the Run box and type its name.", go: "&Run...", act: { dialog: { kind: "run", value: "claude" } } },
-      { icon: "help", title: "Discover Herdr 98", text: "The taskbar is your tabs. The folders on\nthe desktop are your spaces. Each window\nis a pane: double-click its title bar to\nmaximize it, or use _ to minimize the tab.\n\nCtrl+Esc opens the Start menu.", go: "&Help", act: { run: ["app.help", {}] } },
-      { icon: "mines", title: "Play Mines", text: "Your agent is thinking.\nYou've earned a break.\n\nSolitaire is on the desktop too.", go: "&Play", act: { app: "mines" } },
-      { icon: "taskman", title: "Maintain Your Computer", text: "See every program Herdr runs, and end\nthe ones you don't need anymore.\n\nCtrl+Shift+Esc opens it anytime.", go: "&Open", act: { dialog: { kind: "taskman" } } },
-      { icon: "logoff", title: "Leave Herdr 98", text: "Miss the future? Log Off takes you\nback to Herdr's normal layout.\nYour terminals keep running.", go: "&Log Off", act: { dialog: { kind: "logoff" } } },
+      { icon: "programs", title: "エージェントの開始", text: "Herdr はコーディングエージェントをウィンドウ内で実行します。\n1998年と未来が同時にやってきたかのようです。\n\n[スタート] > [プログラム] > [エージェント] から開始するか、\n[ファイル名を指定して実行] を開いて名前を入力してください。", go: "実行(&R)...", act: { dialog: { kind: "run", value: "claude" } } },
+      { icon: "help", title: "Herdr 98 の探索", text: "タスクバーはタブ、デスクトップ上のフォルダは\nスペースを表します。各ウィンドウはペインです。\nタイトルバーをダブルクリックして最大化するか、\n_ ボタンでタブを最小化（退避）できます。\n\nCtrl+Esc で [スタート] メニューを開きます。", go: "ヘルプ(&H)", act: { run: ["app.help", {}] } },
+      { icon: "mines", title: "マインスイーパで遊ぶ", text: "エージェントが考え中です。\nちょっと一息入れましょう。\n\nデスクトップにはソリティアもあります。", go: "プレイ(&P)", act: { app: "mines" } },
+      { icon: "taskman", title: "コンピュータの管理", text: "Herdr が実行している全プログラムを確認し、\n不要になったものを強制終了できます。\n\nCtrl+Shift+Esc でいつでも開けます。", go: "開く(&O)", act: { dialog: { kind: "taskman" } } },
+      { icon: "logoff", title: "Herdr 98 の終了", text: "未来が恋しくなりましたか？ ログオフすると\nHerdr の標準レイアウトに戻ります。\nターミナルはそのまま実行され続けます。", go: "ログオフ(&L)", act: { dialog: { kind: "logoff" } } },
     ];
     const it = items[this.sel] ?? items[0];
     const show = shared("win98.welcome") !== "off";
@@ -804,7 +804,7 @@ export default class Dialog {
               .items_end()
               .gap(u(6))
               .child(icon(u, "start", 32))
-              .child(div().text_size(u(22)).line_height(`${u(26)}px`).text_color(C.navy).child("Welcome to"))
+              .child(div().text_size(u(22)).line_height(`${u(26)}px`).text_color(C.navy).child("ようこそ"))
               .child(div().text_size(u(22)).line_height(`${u(26)}px`).font_weight(700).text_color(C.text).child("Herdr"))
               .child(div().text_size(u(22)).line_height(`${u(26)}px`).text_color("#d07000").child("98")),
           ),
@@ -819,7 +819,7 @@ export default class Dialog {
               .p(u(8))
               .gap(u(2))
               .bg("#000080")
-              .child(div().pb(u(4)).text_color("#ffff80").font_weight(700).child("CONTENTS"))
+              .child(div().pb(u(4)).text_color("#ffff80").font_weight(700).child("目次"))
               .children(
                 items.map((x, i) =>
                   h_flex()
@@ -863,16 +863,16 @@ export default class Dialog {
           .p(u(8))
           .justify_between()
           .items_center()
-          .child(this.check(u, "wl-show", "&Show this screen each time Herdr 98 starts", show, () => setShared("win98.welcome", show ? "off" : "on")))
-          .child(this.btn(u, "close", "&Close", () => this.close())),
+          .child(this.check(u, "wl-show", "Herdr 98 の起動時にこの画面を表示する(&S)", show, () => setShared("win98.welcome", show ? "off" : "on")))
+          .child(this.btn(u, "close", "閉じる(&C)", () => this.close())),
       );
   }
 
   renderBin(u) {
     return v_flex()
-      .child(this.explorer(u, [], "0 object(s)"))
+      .child(this.explorer(u, [], "0 個のオブジェクト"))
       .child(div().h(u(8)))
-      .child(this.buttons(u, [this.btn(u, "empty", "&Empty Recycle Bin", () => sfx("recycle"), { w: 120 })], "end"));
+      .child(this.buttons(u, [this.btn(u, "empty", "ごみ箱を空にする(&E)", () => sfx("recycle"), { w: 120 })], "end"));
   }
 
   render(_cx) {
@@ -896,7 +896,7 @@ export default class Dialog {
         network: () => this.renderNetwork(u),
         bin: () => this.renderBin(u),
         welcome: () => this.renderWelcome(u),
-      }[this.kind]?.() ?? div().p(u(10)).child(`Unknown dialog ${this.kind}`);
+      }[this.kind]?.() ?? div().p(u(10)).child(`不明なダイアログ: ${this.kind}`);
     const explorerish = ["mycomputer", "network", "bin"].includes(this.kind);
     const iconFor = { mycomputer: "computer", network: "network", bin: "bin", display: "display", run: "run", taskman: "taskman", datetime: "clock" }[this.kind];
     return root(
