@@ -376,6 +376,9 @@ pub struct Person {
     /// Fonts for layouts that don't set their own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
+    /// Fallback fonts for terminals (e.g. Japanese / CJK), tried in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub font_fallbacks: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_size: Option<f32>,
     /// The terminals' text weight, 100 to 900.
@@ -464,6 +467,7 @@ impl Default for Person {
             sounds: Sounds::default(),
             core: None,
             font: None,
+            font_fallbacks: Vec::new(),
             font_size: None,
             font_weight: None,
             font_weight_bold: None,
@@ -491,6 +495,7 @@ impl Default for Person {
 #[serde(default)]
 pub struct Settings {
     pub font_family: String,
+    pub font_fallbacks: Vec<String>,
     pub font_size: f32,
     /// The terminals' text weight.
     pub font_weight: u16,
@@ -552,6 +557,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             font_family: DEFAULT_FONT.into(),
+            font_fallbacks: Vec::new(),
             font_size: 14.0,
             font_weight: 500,
             font_weight_bold: 700,
@@ -593,9 +599,15 @@ impl Settings {
             Some(c) => (c.pick(false).to_owned(), c.pick(true).to_owned()),
             None => (DEFAULT_LIGHT.to_owned(), DEFAULT_DARK.to_owned()),
         };
+        let raw_font = look.font.clone().or(person.font.clone()).unwrap_or(d.font_family);
+        let (primary_font, inline_fallbacks) = split_font_list(&raw_font);
+        let font_family = if primary_font.is_empty() { DEFAULT_FONT.into() } else { primary_font };
+        let explicit_fallbacks = look.font_fallbacks.clone().unwrap_or_else(|| person.font_fallbacks.clone());
+        let font_fallbacks = merge_font_fallbacks(&font_family, inline_fallbacks, explicit_fallbacks);
         Settings {
             // The layout's own, else the person's, else Herdr's.
-            font_family: look.font.clone().or(person.font.clone()).unwrap_or(d.font_family),
+            font_family,
+            font_fallbacks,
             font_size: look.font_size.or(person.font_size).unwrap_or(d.font_size),
             font_weight: look.font_weight.or(person.font_weight).unwrap_or(d.font_weight),
             font_weight_bold: look.font_weight_bold.or(person.font_weight_bold).unwrap_or(d.font_weight_bold),
@@ -881,14 +893,50 @@ pub fn fonts_added() -> u64 {
     FONTS_ADDED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Splits a font setting into primary family and any comma-separated fallbacks
+/// (e.g. `"JetBrainsMono Nerd Font Mono, UDEV Gothic NF"`).
+pub fn split_font_list(spec: &str) -> (String, Vec<String>) {
+    let mut parts = spec.split(',').map(str::trim).filter(|s| !s.is_empty());
+    let primary = parts.next().unwrap_or("").to_owned();
+    let extras = parts.map(ToOwned::to_owned).collect();
+    (primary, extras)
+}
+
 /// The terminal font, or the bundled default when this machine lacks it:
 /// the platform's own fallback is proportional and breaks the grid.
 pub fn terminal_font() -> String {
-    let family = get().font_family.clone();
+    let (primary, _) = split_font_list(&get().font_family);
+    let family = if primary.is_empty() { DEFAULT_FONT.into() } else { primary };
     match FONTS.lock().unwrap().as_ref() {
         Some(have) if !have.contains(&family.to_lowercase()) => DEFAULT_FONT.into(),
         _ => family,
     }
+}
+
+/// Merges inline comma-separated fallbacks and explicit fallback entries, deduplicated
+/// case-insensitively and excluding the primary family.
+fn merge_font_fallbacks(primary: &str, inline: Vec<String>, explicit: Vec<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    if !primary.is_empty() {
+        seen.insert(primary.to_lowercase());
+    }
+    for raw in inline.into_iter().chain(explicit) {
+        for part in raw.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            if seen.insert(part.to_lowercase()) {
+                out.push(part.to_owned());
+            }
+        }
+    }
+    out
+}
+
+/// Ordered fallback fonts for terminals, combining any comma-separated entries
+/// in `font` with explicit `font_fallbacks`.
+pub fn terminal_font_fallbacks() -> Vec<String> {
+    let s = get();
+    let (primary, extras) = split_font_list(&s.font_family);
+    merge_font_fallbacks(&primary, extras, s.font_fallbacks.clone())
 }
 
 /// Fonts Herdr ships, so the defaults look the same everywhere.
@@ -1103,11 +1151,26 @@ mod tests {
         assert_eq!(Settings::compose(&person, &win98.look, true).theme, "ink");
     }
 
+    #[test]
+    fn terminal_font_fallbacks_combine_setting_and_comma_list() {
+        let p: Person = serde_json::from_value(serde_json::json!({
+            "font": "JetBrainsMonoNL Nerd Font Mono, UDEV Gothic NF",
+            "font_fallbacks": ["UDEV Gothic NF", "Noto Sans JP", " "]
+        })).unwrap();
+        let s = Settings::compose(&p, &crate::layout::Look::default(), true);
+        assert_eq!(s.font_family, "JetBrainsMonoNL Nerd Font Mono");
+        assert_eq!(s.font_fallbacks, vec!["UDEV Gothic NF".to_string(), "Noto Sans JP".to_string()]);
+        let prev = get();
+        CURRENT.with(|c| c.borrow_mut().0 = Rc::new(s));
+        assert_eq!(terminal_font_fallbacks(), vec!["UDEV Gothic NF".to_string(), "Noto Sans JP".to_string()]);
+        CURRENT.with(|c| c.borrow_mut().0 = prev);
+    }
+
     /// The guide agents read (written to the home folder) explains every
     /// settings.json key.
     #[test]
     fn the_guide_explains_every_setting() {
-        let all = Person { core: Some(String::new()), font: Some(String::new()), font_size: Some(1.0), font_weight: Some(400), font_weight_bold: Some(700), ui_font: Some(String::new()), telemetry: false, clipboard_write: false, copy_on_select: false, appearance: Appearance::Light, theme: Some(crate::layout::ThemeChoice::One(String::new())), colors: [("text".into(), String::new())].into(), ..Person::default() };
+        let all = Person { core: Some(String::new()), font: Some(String::new()), font_fallbacks: vec![String::new()], font_size: Some(1.0), font_weight: Some(400), font_weight_bold: Some(700), ui_font: Some(String::new()), telemetry: false, clipboard_write: false, copy_on_select: false, appearance: Appearance::Light, theme: Some(crate::layout::ThemeChoice::One(String::new())), colors: [("text".into(), String::new())].into(), ..Person::default() };
         let keys: Vec<String> = serde_json::to_value(&all).unwrap().as_object().unwrap().keys().cloned().collect();
         let guide = include_str!("../defaults/AGENTS.md");
         let section = guide.split("## The person").nth(1).and_then(|s| s.split("\n## ").next()).unwrap_or_default();

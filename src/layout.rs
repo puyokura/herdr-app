@@ -181,6 +181,9 @@ pub struct Look {
     /// The terminals' font and size (px at zoom 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
+    /// Fallback fonts for terminals (e.g. Japanese / CJK), tried in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_fallbacks: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_size: Option<f32>,
     /// The terminals' text weight, 100 to 900.

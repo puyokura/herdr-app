@@ -923,7 +923,7 @@ impl TerminalView {
         let input = if let Some(input) = self.search_input.clone() {
             input
         } else {
-            let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find in terminal"));
+            let input = cx.new(|cx| InputState::new(window, cx).placeholder("ターミナル内を検索"));
             cx.subscribe(&input, |this, input, event: &InputEvent, cx| match event {
                 InputEvent::Change => {
                     this.search_query = input.read(cx).value().to_string();
@@ -1856,6 +1856,10 @@ fn ligature_features(enabled: bool) -> FontFeatures {
 
 fn cell_font(bold: bool, italic: bool) -> Font {
     let mut f = font(crate::settings::terminal_font());
+    let fallbacks = crate::settings::terminal_font_fallbacks();
+    if !fallbacks.is_empty() {
+        f.fallbacks = Some(gpui::FontFallbacks::from_fonts(fallbacks));
+    }
     f.features = ligature_features(false);
     let s = crate::settings::get();
     let weight = if bold { s.font_weight_bold } else { s.font_weight }.clamp(100, 900);
@@ -2558,19 +2562,19 @@ impl Render for TerminalView {
         let grid_paint = self.grid.clone();
         let selection_view = cx.entity().downgrade();
         let (input_focus, input_view) = (self.focus.clone(), cx.entity());
-        let ended = self.ended.clone().or_else(|| self.lost.then(|| "reconnecting to core…".to_owned()));
+        let ended = self.ended.clone().or_else(|| self.lost.then(|| "コアに再接続中…".to_owned()));
         let search_input = self.search_open.then(|| self.search_input.clone()).flatten();
         let search_progress = self.grid.borrow().vt.search_progress();
         let search_label = if self.search_query.is_empty() {
             String::new()
         } else if !search_progress.complete {
-            if search_progress.total == 0 { "Searching…".to_owned() } else { format!("{}+", search_progress.total) }
+            if search_progress.total == 0 { "検索中…".to_owned() } else { format!("{}+", search_progress.total) }
         } else if search_progress.total == 0 {
-            "No matches".to_owned()
+            "一致なし".to_owned()
         } else if let Some(selected) = search_progress.selected {
             format!("{} / {}", selected + 1, search_progress.total)
         } else {
-            format!("{} matches", search_progress.total)
+            format!("{} 件の一致", search_progress.total)
         };
         let address = self.address.clone();
 
