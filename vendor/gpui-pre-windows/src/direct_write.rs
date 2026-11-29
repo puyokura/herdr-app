@@ -373,6 +373,48 @@ impl DirectWriteState {
         Some(font_id)
     }
 
+    // HERDR: DrawGlyphRun receives glyph indices specific to `font_face`.
+    // Re-selecting by family/weight can resolve to a different font file with
+    // shifted glyph IDs (e.g. multiple installed versions of Noto Sans JP or
+    // fallback faces), and caching an unowned COM pointer risks address reuse.
+    fn resolve_or_cache_font_face(
+        &mut self,
+        components: &DirectWriteComponents,
+        font_face: &IDWriteFontFace3,
+        locale: &HSTRING,
+    ) -> windows::core::Result<FontId> {
+        let font_face_key = font_face.cast::<IUnknown>()?.as_raw().addr();
+        if let Some(&font_id) = self.font_info_cache.get(&font_face_key) {
+            return Ok(font_id);
+        }
+        if let Ok(face5) = font_face.cast::<IDWriteFontFace5>() {
+            for (idx, existing) in self.fonts.iter().enumerate() {
+                if unsafe { face5.Equals(&existing.font_face).as_bool() } {
+                    return Ok(FontId(idx));
+                }
+            }
+        }
+        let family_name = unsafe { font_face.GetFamilyNames().ok() }
+            .and_then(|names| get_name(names, locale).ok())
+            .unwrap_or_default();
+        let features = unsafe {
+            Self::generate_font_features(&components.factory, &FontFeatures::default())
+        }
+        .map_err(|_| Error::new(DWRITE_E_NOFONT, "Failed to create typography"))?;
+        let font_id = FontId(self.fonts.len());
+        self.fonts.push(FontInfo {
+            font_family_h: HSTRING::from(family_name),
+            font_face: font_face.clone(),
+            features,
+            fallbacks: None,
+            font_collection: self.system_font_collection.clone(),
+        });
+        // Safe to key by raw COM address because `self.fonts` owns a strong
+        // reference to `font_face` for the lifetime of `DirectWriteState`.
+        self.font_info_cache.insert(font_face_key, font_id);
+        Ok(font_id)
+    }
+
     fn add_fonts(
         &mut self,
         components: &DirectWriteComponents,
@@ -1547,33 +1589,11 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             ));
         };
 
-        let font_face_key = font_face.cast::<IUnknown>().unwrap().as_raw().addr();
-        let font_id = context
-            .text_system
-            .font_info_cache
-            .get(&font_face_key)
-            .copied()
-            // in some circumstances, we might be getting served a FontFace that we did not create ourselves
-            // so create a new font from it and cache it accordingly. The usual culprit here seems to be Segoe UI Symbol
-            .map_or_else(
-                || {
-                    let font = font_face_to_font(font_face, &self.locale)
-                        .ok_or_else(|| Error::new(DWRITE_E_NOFONT, "Failed to create font"))?;
-                    let font_id = match context.text_system.font_to_font_id.get(&font) {
-                        Some(&font_id) => font_id,
-                        None => context
-                            .text_system
-                            .select_and_cache_font(context.components, &font)
-                            .ok_or_else(|| Error::new(DWRITE_E_NOFONT, "Failed to create font"))?,
-                    };
-                    context
-                        .text_system
-                        .font_info_cache
-                        .insert(font_face_key, font_id);
-                    windows::core::Result::Ok(font_id)
-                },
-                Ok,
-            )?;
+        let font_id = context.text_system.resolve_or_cache_font_face(
+            context.components,
+            font_face,
+            &self.locale,
+        )?;
 
         let color_font = unsafe { font_face.IsColorFont().as_bool() };
 
@@ -1754,6 +1774,7 @@ fn font_style_to_dwrite(style: FontStyle) -> DWRITE_FONT_STYLE {
     }
 }
 
+#[allow(dead_code)]
 fn font_style_from_dwrite(value: DWRITE_FONT_STYLE) -> FontStyle {
     match value.0 {
         0 => FontStyle::Normal,
@@ -1767,6 +1788,7 @@ fn font_weight_to_dwrite(weight: FontWeight) -> DWRITE_FONT_WEIGHT {
     DWRITE_FONT_WEIGHT(weight.0 as i32)
 }
 
+#[allow(dead_code)]
 fn font_weight_from_dwrite(value: DWRITE_FONT_WEIGHT) -> FontWeight {
     FontWeight(value.0 as f32)
 }
@@ -1795,6 +1817,7 @@ fn get_font_names_from_collection(
     }
 }
 
+#[allow(dead_code)]
 fn font_face_to_font(font_face: &IDWriteFontFace3, locale: &HSTRING) -> Option<Font> {
     let localized_family_name = unsafe { font_face.GetFamilyNames().log_err() }?;
     let family_name = get_name(localized_family_name, locale).log_err()?;
@@ -2197,6 +2220,149 @@ mod tests {
             &[0, 0, 0, 0],
             "uncovered texel retained the poison from the uninitialized render target"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn shaped_glyphs_match_resolved_font_face_across_weights_and_fallbacks() -> Result<()> {
+        let text_system = DirectWriteTextSystem::new(None)?;
+        text_system.add_fonts(vec![
+            std::borrow::Cow::Borrowed(include_bytes!("../../../assets/fonts/GeistMono-Variable.ttf")),
+            std::borrow::Cow::Borrowed(include_bytes!("../../../assets/fonts/GeistMono-Italic-Variable.ttf")),
+            std::borrow::Cow::Borrowed(include_bytes!("../../../assets/fonts/Geist.ttf")),
+            std::borrow::Cow::Borrowed(include_bytes!("../../../assets/fonts/JetBrainsMono-Variable.ttf")),
+            std::borrow::Cow::Borrowed(include_bytes!("../../../assets/fonts/JetBrainsMono-Italic-Variable.ttf")),
+            std::borrow::Cow::Borrowed(include_bytes!("../../../assets/fonts/SymbolsNerdFont-Regular.ttf")),
+        ])?;
+
+        let samples = [
+            "Windows PowerShell",
+            "未公開MCPとツールまとめ",
+            "プロキシとルーティング更新",
+            "Museの挙動改善",
+            "herdrの日本語化とビルド",
+            "作業中 2",
+            "待機中 14",
+            "スペース",
+            "エージェント",
+            "このコンピューター",
+            "1 件のエージェント",
+            "設定",
+            "↗ 移動",
+        ];
+
+        let mut font_ids = Vec::new();
+        for family in ["Noto Sans JP", "Geist", "Segoe UI"] {
+            for weight in [
+                gpui::FontWeight::NORMAL,
+                gpui::FontWeight::MEDIUM,
+                gpui::FontWeight::SEMIBOLD,
+                gpui::FontWeight::BOLD,
+            ] {
+                if let Ok(fid) = text_system.font_id(&Font {
+                    family: family.into(),
+                    weight,
+                    ..Default::default()
+                }) {
+                    font_ids.push((family, weight, fid));
+                }
+            }
+        }
+
+        let mut fonts_after_first = 0usize;
+        for round in 0..5 {
+            for &(family, weight, fid) in &font_ids {
+                for &sample in &samples {
+                    let layout = text_system.layout_line(
+                        sample,
+                        px(12.8),
+                        &[gpui::FontRun {
+                            len: sample.len(),
+                            font_id: fid,
+                        }],
+                    );
+                    for run in &layout.runs {
+                        for glyph in &run.glyphs {
+                            let ch = sample[glyph.index..].chars().next().unwrap();
+                            let expected = text_system.glyph_for_char(run.font_id, ch);
+                            assert_eq!(
+                                expected,
+                                Some(glyph.id),
+                                "round={round} req=({family},{weight:?},{fid:?}) sample={sample:?} ch={ch:?} run_font={:?} shaped={:?} expected={expected:?}",
+                                run.font_id,
+                                glyph.id
+                            );
+                        }
+                    }
+                }
+            }
+            let count = text_system.state.read().fonts.len();
+            if round == 0 {
+                fonts_after_first = count;
+            } else {
+                assert_eq!(count, fonts_after_first, "font table must not grow across repeated layouts");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn custom_fallback_font_is_used_for_japanese_in_terminal_font() -> Result<()> {
+        let text_system = DirectWriteTextSystem::new(None)?;
+        let installed = text_system.all_font_names();
+        let Some(fallback_family) = ["UDEV Gothic NF", "Meiryo", "Yu Gothic UI"]
+            .into_iter()
+            .find(|name| installed.iter().any(|f| f.eq_ignore_ascii_case(name)))
+        else {
+            return Ok(());
+        };
+        text_system.add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!(
+            "../../../assets/fonts/JetBrainsMono-Variable.ttf"
+        ))])?;
+        let sample = "abc 日本語テスト 漢字かな";
+        for weight in [
+            gpui::FontWeight::NORMAL,
+            gpui::FontWeight::MEDIUM,
+            gpui::FontWeight::BOLD,
+        ] {
+            let fid = text_system.font_id(&Font {
+                family: "JetBrains Mono".into(),
+                weight,
+                fallbacks: Some(gpui::FontFallbacks::from_fonts(vec![
+                    fallback_family.into(),
+                ])),
+                ..Default::default()
+            })?;
+            let layout = text_system.layout_line(
+                sample,
+                px(13.0),
+                &[gpui::FontRun {
+                    len: sample.len(),
+                    font_id: fid,
+                }],
+            );
+            let state = text_system.state.read();
+            let mut saw_fallback = false;
+            for run in &layout.runs {
+                let fi = &state.fonts[run.font_id.0];
+                let txt: String = run.glyphs.iter().map(|g| sample[g.index..].chars().next().unwrap()).collect();
+                for glyph in &run.glyphs {
+                    let ch = sample[glyph.index..].chars().next().unwrap();
+                    let expected = text_system.glyph_for_char(run.font_id, ch);
+                    assert_eq!(
+                        expected,
+                        Some(glyph.id),
+                        "weight={weight:?} ch={ch:?} font={} shaped={:?} expected={expected:?}",
+                        fi.font_family_h,
+                        glyph.id
+                    );
+                }
+                if fi.font_family_h.to_string_lossy().eq_ignore_ascii_case(fallback_family) && txt.contains('日') {
+                    saw_fallback = true;
+                }
+            }
+            assert!(saw_fallback, "weight={weight:?}: expected Japanese run to resolve to {fallback_family}");
+        }
         Ok(())
     }
 }
