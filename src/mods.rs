@@ -625,6 +625,7 @@ thread_local! {
 pub struct Snapshot {
     pub layout: Value,
     pub layout_options: Value,
+    unavailable_layout_options: Value,
     pub spaces: Value,
     pub machines: Value,
     pub agents: Value,
@@ -642,7 +643,7 @@ pub struct Snapshot {
 impl Default for Snapshot {
     /// Lists start empty, never null, so mods can map over them right away.
     fn default() -> Self {
-        Snapshot { layout: Value::Null, layout_options: json!({}), spaces: json!([]), machines: json!([]), agents: json!([]), panes: json!([]), program_backgrounds: HashMap::new(), terminals: json!([]), focused: Value::Null, floats: json!({}), window: Value::Null }
+        Snapshot { layout: Value::Null, layout_options: json!({}), unavailable_layout_options: json!({}), spaces: json!([]), machines: json!([]), agents: json!([]), panes: json!([]), program_backgrounds: HashMap::new(), terminals: json!([]), focused: Value::Null, floats: json!({}), window: Value::Null }
     }
 }
 
@@ -675,6 +676,9 @@ pub fn publish_layout(layout: &Node) -> bool {
 }
 pub fn publish_layout_options(v: Value) -> bool {
     publish("layoutOptions", |s| (std::mem::replace(&mut s.layout_options, v.clone()), v))
+}
+pub fn publish_unavailable_layout_options(v: Value) -> bool {
+    publish("unavailableLayoutOptions", |s| (std::mem::replace(&mut s.unavailable_layout_options, v.clone()), v))
 }
 pub fn publish_machines(v: Value) -> bool {
     publish("machines", |s| (std::mem::replace(&mut s.machines, v.clone()), v))
@@ -1406,6 +1410,7 @@ fn module(inst: Instance, copy: u64) -> HostModule {
         .function("focused", reader(reads.clone(), "focused", |s| &s.focused))
         .function("layout", reader(reads.clone(), "layout", |s| &s.layout))
         .function("layoutOptions", reader(reads.clone(), "layoutOptions", |s| &s.layout_options))
+        .function("unavailableLayoutOptions", reader(reads.clone(), "unavailableLayoutOptions", |s| &s.unavailable_layout_options))
         .function("layouts", |_| Ok(to_host(&json!(crate::window::layout_names()))))
         .function("commands", |_| {
             let list: Vec<Value> = crate::commands::COMMANDS

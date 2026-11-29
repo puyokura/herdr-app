@@ -186,12 +186,13 @@ fn layout_path(name: &str) -> PathBuf {
 /// A layout whose mods are gone (Zen after the update) isn't offered;
 /// `layout.switch {name}` still reaches it.
 pub(crate) fn layout_names() -> Vec<String> {
+    let person = settings::load_person().unwrap_or_default();
     let mut names: Vec<String> = std::fs::read_dir(file("layouts"))
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|e| e.file_name().to_str()?.strip_suffix(".json").map(str::to_owned))
-        .filter(|n| missing_mods(n).is_empty())
+        .filter(|n| missing_mods(n, &person.layouts[n]).is_empty())
         .collect();
     names.sort_by_key(|n| (n != "main", n.clone()));
     names
@@ -231,7 +232,7 @@ fn write_atomic(path: &std::path::Path, text: &str) -> bool {
 }
 
 /// The mods a layout file names that aren't in mods/ (frame mods are always there).
-fn missing_mods(name: &str) -> Vec<String> {
+fn missing_mods(name: &str, saved: &Value) -> Vec<String> {
     fn walk(v: &Value, out: &mut Vec<String>) {
         match v {
             Value::Object(o) => o.iter().for_each(|(k, v)| match v {
@@ -242,13 +243,61 @@ fn missing_mods(name: &str) -> Vec<String> {
             _ => {}
         }
     }
-    let Some(layout) = std::fs::read_to_string(layout_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return vec![] };
+    let Ok(text) = std::fs::read_to_string(layout_path(name)) else { return vec![] };
+    let Ok(layout) = serde_json::from_str::<Value>(&text) else { return vec![] };
+    if layout["options"].as_object().is_some_and(|options| options.values().any(|option| {
+        matches!(option["kind"].as_str(), Some("switch" | "choice")) && option.get("set").is_some()
+    })) {
+        // Let the layout reader report an invalid set before checking its mods.
+        let Ok(parsed) = serde_json::from_str::<Node>(&text) else { return vec![] };
+        if let Some(shown) = parsed.project_options(&parsed, &parsed.resolve_options(saved), missing_visible_mods) {
+            return missing_visible_mods(&shown.tree).into_iter().collect();
+        }
+    }
     let mut used = Vec::new();
     walk(&layout, &mut used);
     used.sort();
     used.dedup();
     used.retain(|m| !m.starts_with("frame-") && !mods::mods_dir().join(m).is_dir());
     used
+}
+
+fn missing_visible_mods(root: &Node) -> BTreeSet<String> {
+    fn visit(node: &Node, check: &mut impl FnMut(&str)) {
+        if node.hidden {
+            return;
+        }
+        let header = |header: Option<&crate::layout::Header>, check: &mut dyn FnMut(&str)| {
+            if let Some(HeaderContent::Mod { name, .. }) = header.map(|header| &header.content) {
+                check(name);
+            }
+        };
+        match node.content() {
+            Some(Content::Mod { name, .. }) => check(name),
+            Some(Content::Context { pane: Some(pane), .. }) => header(pane.header.as_ref(), check),
+            _ => {}
+        }
+        if let Kind::Stack { header: stack_header, .. } = &node.kind {
+            header(stack_header.as_ref(), check);
+        }
+        for float in &node.floating {
+            if !float.hidden && let Content::Mod { name, .. } = &float.content {
+                check(name);
+            }
+        }
+        // A stack's other pages may be selected without changing the option.
+        for child in node.children() {
+            visit(child, check);
+        }
+    }
+    let dir = mods::mods_dir();
+    let mut missing = BTreeSet::new();
+    visit(root, &mut |name| {
+        if !name.starts_with("frame-") && !dir.join(name).is_dir() {
+            missing.insert(name.to_owned());
+        }
+    });
+    missing
 }
 
 fn install_layouts() {
@@ -468,6 +517,8 @@ pub struct AppWindow {
     /// The shown layout as its file has it; `chrome` is this plus the clicks
     /// (layout_sync.rs).
     file_chrome: Node,
+    // The authored tree with clicks is kept in chrome. Only the projection is rendered.
+    option_projection: Option<crate::layout::Projection>,
     written_state: String,
     picked_theme: Option<crate::layout::ThemeChoice>,
     /// Whether the shown layout's file read and parsed (or is simply
@@ -598,6 +649,7 @@ impl AppWindow {
             drag: None,
             written_layout: String::new(),
             file_chrome: default_layout("main"),
+            option_projection: None,
             written_state: String::new(),
             picked_theme: None,
             layout_file_ok: true,
@@ -688,7 +740,7 @@ impl AppWindow {
         let name = mods::shared("layout").and_then(|v| v.as_str().map(str::to_owned)).filter(|n| layout_path(n).exists());
         // A layout whose mods are gone (Zen, T4, ADE after the update took
         // theirs) starts on Herdr's instead of a wall of "did not load".
-        let gone = name.as_deref().map(missing_mods).unwrap_or_default();
+        let gone = name.as_deref().map(|name| missing_mods(name, &w.person.layouts[name])).unwrap_or_default();
         w.load_layout(if gone.is_empty() { name.as_deref().unwrap_or("main") } else { "main" });
         #[cfg(target_os = "macos")]
         crate::macos::refresh_menus(cx);
@@ -990,13 +1042,29 @@ impl AppWindow {
         self.apply_look(window, cx);
     }
 
+    fn shown_chrome(&self) -> &Node {
+        self.option_projection.as_ref().map_or(&self.chrome, |projection| &projection.tree)
+    }
+
+    fn refresh_option_projection(&mut self) -> bool {
+        let saved = &self.person.layouts[&self.layout_name];
+        let next = self.chrome.project_options(&self.file_chrome, &self.chrome.resolve_options(saved), missing_visible_mods);
+        let changed = next.as_ref().map(|p| &p.tree) != self.option_projection.as_ref().map(|p| &p.tree);
+        self.option_projection = next;
+        changed
+    }
+
+    fn option_binds(&self, id: &str, field: &str) -> bool {
+        self.option_projection.as_ref().is_some_and(|projection| projection.binds(id, field))
+    }
+
     /// Runs with the shown layout's look (its root node) at the person's zoom.
     fn apply_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A layout's fonts arrive with its mod: added since the start, they load now.
         if settings::load_home_fonts(cx) {
             mods::note_fonts(cx);
         }
-        let s = settings::Settings::compose(&self.person, &self.chrome.look, self.system_dark);
+        let s = settings::Settings::compose(&self.person, &self.shown_chrome().look, self.system_dark);
         let problems = s.problems();
         if !problems.is_empty() {
             self.report_layout(&problems.join("; "));
@@ -1025,10 +1093,14 @@ impl AppWindow {
                 Err(e) => self.report("settings", &e),
             }
             self.watched.settings = s_time;
-            if self.publish_layout_options() {
+            let changed = self.refresh_option_projection();
+            self.apply_look(window, cx);
+            if changed {
+                self.reset_divider_interaction();
+                self.sync(window, cx);
+            } else if self.publish_layout_options() {
                 self.refresh_snapshot_mods(cx);
             }
-            self.apply_look(window, cx);
         }
         let k_time = mtime(&crate::keys::path());
         if k_time.is_none() || k_time != self.watched.keys {
@@ -1111,6 +1183,7 @@ impl AppWindow {
         self.picked_theme = state.theme.clone();
         state.apply(&mut chrome);
         self.chrome = chrome;
+        self.refresh_option_projection();
         self.written_state.clear();
         if self.layout_file_ok {
             self.write_state(&state);
@@ -1209,6 +1282,7 @@ impl AppWindow {
                 state.apply(&mut self.chrome);
                 self.write_state(&state);
                 self.report_skipped_layout_options(&self.chrome);
+                self.refresh_option_projection();
                 self.apply_look(window, cx);
                 self.sync(window, cx);
             }
@@ -1260,6 +1334,10 @@ impl AppWindow {
             if !self.written_layout.is_empty() && on_disk != self.written_layout {
                 tracing::info!("layouts/{}.json changed meanwhile: not overwritten", self.layout_name);
             } else {
+                if let Err(error) = edited.validate_option_sets() {
+                    self.report_layout(&error);
+                    return;
+                }
                 let layout = layout_sync::text_of(&edited);
                 if write_atomic(&path, &layout) {
                     self.written_layout = layout;
@@ -1353,7 +1431,7 @@ impl AppWindow {
                 }
             }
         };
-        for n in self.chrome.visible_blocks() {
+        for n in self.shown_chrome().visible_blocks() {
             visit(n, &mut terms, &mut mods);
             // An agent block with an agent outside every tab gets its own view.
             if matches!(n.content(), Some(Content::Agent { .. }))
@@ -1363,8 +1441,8 @@ impl AppWindow {
                 terms.push((n.id.clone(), addr));
             }
         }
-        stacks(&self.chrome, &mut mods);
-        for n in visible_nodes(&self.chrome) {
+        stacks(self.shown_chrome(), &mut mods);
+        for n in visible_nodes(self.shown_chrome()) {
             for f in n.floating.iter().filter(|f| !f.hidden) {
                 match &f.content {
                     Content::Mod { name, props } => mods.push(float_mod(&f.id, name, props)),
@@ -1497,11 +1575,11 @@ impl AppWindow {
     }
 
     fn shows_tab(&self) -> bool {
-        self.chrome.visible_blocks().iter().any(|n| matches!(n.content(), Some(Content::Context { .. })))
+        self.shown_chrome().visible_blocks().iter().any(|n| matches!(n.content(), Some(Content::Context { .. })))
     }
 
     fn agent_block(&self) -> Option<String> {
-        self.chrome.visible_blocks().iter().find(|n| matches!(n.content(), Some(Content::Agent { .. }))).map(|n| n.id.clone())
+        self.shown_chrome().visible_blocks().iter().find(|n| matches!(n.content(), Some(Content::Agent { .. }))).map(|n| n.id.clone())
     }
 
     fn shows_agent(&self) -> bool {
@@ -1613,10 +1691,13 @@ impl AppWindow {
 
     /// Creates what's visible, drops what isn't, publishes state, saves, focuses.
     fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.enroll_link_handlers();
+        if self.refresh_option_projection() {
+            self.apply_look(window, cx);
+        }
         if self.publish_layout_options() {
             self.refresh_snapshot_mods(cx);
         }
-        self.enroll_link_handlers();
         self.refresh_link_handlers();
         self.model.order_spaces();
         let (model, live) = (&self.model, &self.live);
@@ -1712,7 +1793,7 @@ impl AppWindow {
 
         // Keyboard to the focused pane when it changes (never steal it from an open dialog).
         let model_pane = self.model.focused_pane();
-        let block = terminal_block(&self.chrome, self.focused_pane.as_deref());
+        let block = terminal_block(self.shown_chrome(), self.focused_pane.as_deref());
         let focused = if block.is_some() && model_pane == self.synced_model_pane {
             self.focused_pane.clone()
         } else {
@@ -1738,7 +1819,7 @@ impl AppWindow {
         let tab_shown = self.shows_tab();
         let revealed = tab_shown && !self.tab_shown;
         self.tab_shown = tab_shown;
-        if terminal_block(&self.chrome, focused.as_deref()).is_some() {
+        if terminal_block(self.shown_chrome(), focused.as_deref()).is_some() {
             if pane_changed && no_dialog && let Some(f) = focused.as_deref().and_then(|p| self.pane_focus(p, cx)) {
                 f.focus(window, cx);
             }
@@ -1829,7 +1910,7 @@ impl AppWindow {
             self.focus.focus(window, cx);
             return self.hand_keyboard();
         }
-        let shown = if terminal_block(&self.chrome, self.focused_pane.as_deref()).is_some() {
+        let shown = if terminal_block(self.shown_chrome(), self.focused_pane.as_deref()).is_some() {
             self.focused_pane.as_deref().and_then(|p| self.pane_focus(p, cx))
         } else if let Some(block) = self.agent_block() {
             self.shown_agent().and_then(|a| self.agent_view(&block, &a)).map(|t| t.focus.clone())
@@ -1996,7 +2077,9 @@ impl AppWindow {
     }
 
     fn publish_layout_options(&self) -> bool {
-        mods::publish_layout_options(self.chrome.resolve_options(&self.person.layouts[&self.layout_name]))
+        let values = self.chrome.resolve_options(&self.person.layouts[&self.layout_name]);
+        let unavailable = self.option_projection.as_ref().map_or_else(|| json!({}), |p| p.unavailable.clone());
+        mods::publish_layout_options(values) | mods::publish_unavailable_layout_options(unavailable)
     }
 
     /// Tells mods what changed (they re-render only if something did).
@@ -2017,7 +2100,7 @@ impl AppWindow {
             .collect();
         // A window's terminal with the keyboard first, then a layout terminal block.
         let block = overlay_terminal_block(&self.overlays, self.window_terminal.as_deref())
-            .or_else(|| terminal_block(&self.chrome, self.focused_pane.as_deref()));
+            .or_else(|| terminal_block(self.shown_chrome(), self.focused_pane.as_deref()));
         let focused_pane = if block.is_some() { None } else { m.focused_pane() };
         let mut agents = Vec::new();
         let mut panes = Vec::new();
@@ -2076,7 +2159,7 @@ impl AppWindow {
         changed |= mods::publish_panes(Value::Array(panes));
         changed |= mods::publish_focused(focused.unwrap_or(Value::Null));
         changed |= mods::publish_floats(self.float_placements());
-        changed |= mods::publish_layout(&self.chrome);
+        changed |= mods::publish_layout(self.shown_chrome());
         if changed {
             self.refresh_snapshot_mods(cx);
         }
@@ -3156,7 +3239,7 @@ impl AppWindow {
             return json!({ "error": error });
         }
         // pane.go from a mod block starts at the block, not at the terminal block focused before it.
-        if terminal_block(&self.chrome, self.focused_pane.as_deref()).is_some()
+        if terminal_block(self.shown_chrome(), self.focused_pane.as_deref()).is_some()
             && needs_model_pane(name, &args)
             && !(name == "pane.go" && self.focused_block.is_some())
         {
@@ -3397,7 +3480,7 @@ impl AppWindow {
             "pane.focus" => {
                 if Self::arg(a, "pane").is_none()
                     && let Some(terminal) = Self::arg(a, "terminal")
-                    && let Some(block) = self.chrome.visible_blocks().into_iter().find(|n| n.terminal() == Some(terminal))
+                    && let Some(block) = self.shown_chrome().visible_blocks().into_iter().find(|n| n.terminal() == Some(terminal))
                 {
                     let id = block.id.clone();
                     self.focused_block = None;
@@ -3671,10 +3754,15 @@ impl AppWindow {
                 self.sync_folders(window, cx);
             }
             "layout.set" if shipped_layouts().contains(&self.layout_name.as_str()) => {
-                let n = match serde_json::from_value::<Node>(a.get("layout").cloned().unwrap_or_default()) {
+                let mut n = match serde_json::from_value::<Node>(a.get("layout").cloned().unwrap_or_default()) {
                     Ok(n) => n,
                     Err(e) => return self.fail(format!("layout: {e}")),
                 };
+                if let Some(projection) = &self.option_projection
+                    && let Err(error) = projection.restore_authored_fields(&self.chrome, &mut n)
+                {
+                    return self.fail(format!("layout: {error}"));
+                }
                 if layout_sync::without_clicks(&self.chrome, &n) != self.chrome {
                     return self.fail("Only supported click/look fields can change on Herdr's own layouts: clone one for other changes");
                 }
@@ -3691,6 +3779,14 @@ impl AppWindow {
             // A deliberate edit: the file becomes this tree, clicks start over.
             "layout.set" => match serde_json::from_value::<Node>(a.get("layout").cloned().unwrap_or_default()) {
                 Ok(mut n) => {
+                    if let Some(projection) = &self.option_projection
+                        && let Err(error) = projection.restore_authored_fields(&self.file_chrome, &mut n)
+                    {
+                        return self.fail(format!("layout: {error}"));
+                    }
+                    if let Err(error) = n.validate_option_sets() {
+                        return self.fail(format!("layout: {error}"));
+                    }
                     fill_ids(&mut n, &mut self.model);
                     let text = layout_sync::text_of(&n);
                     if !write_atomic(&layout_path(&self.layout_name), &text) {
@@ -3705,6 +3801,7 @@ impl AppWindow {
                     self.report_skipped_layout_options(&n);
                     self.file_chrome = n.clone();
                     self.chrome = n;
+                    self.refresh_option_projection();
                     self.picked_theme = None;
                     self.write_state(&layout_sync::State::default());
                     self.apply_look(window, cx);
@@ -3713,6 +3810,9 @@ impl AppWindow {
             },
             "layout.toggle" | "layout.show" | "layout.hide" => {
                 let id = Self::arg(a, "id").unwrap_or_default();
+                if self.option_binds(id, "hidden") {
+                    return self.fail(format!("{id:?} visibility is set by a layout option in Settings → Look"));
+                }
                 let Some(n) = self.chrome.find_mut(id) else { return self.fail(format!("no node {id:?} in the shown layout")) };
                 n.hidden = match name {
                     "layout.toggle" => !n.hidden,
@@ -3722,6 +3822,9 @@ impl AppWindow {
             }
             "layout.resize" => {
                 let id = Self::arg(a, "id").unwrap_or_default();
+                if self.option_binds(id, "size") {
+                    return self.fail(format!("{id:?} size is set by a layout option in Settings → Look"));
+                }
                 let Some(n) = self.find_node_mut(id) else { return self.fail(format!("no node {id:?}")) };
                 if let Some(px) = a.get("px").and_then(Value::as_f64) {
                     n.size = Some(Span::Px { px: px as f32 });
@@ -3899,7 +4002,7 @@ impl AppWindow {
             .flat_map(|c| c.shown().visible_blocks().into_iter().filter(|n| n.is_pane()).map(|n| n.id.clone()))
             .collect();
         if use_history {
-            candidates.extend(self.chrome.visible_blocks().into_iter().filter(|n| self.focusable(&n.id)).map(|n| n.id.clone()));
+            candidates.extend(self.shown_chrome().visible_blocks().into_iter().filter(|n| self.focusable(&n.id)).map(|n| n.id.clone()));
         }
         let candidates = candidates.into_iter().filter(|id| id != from).filter_map(|id| Some((id.clone(), *bounds.get(&id)?)));
         nearest(cur, dir, candidates, if use_history { &self.pane_history } else { &[] })
@@ -3945,7 +4048,7 @@ impl AppWindow {
     /// A mod block on screen: in the layout, or a mod pane of the shown tab.
     fn mod_block_shown(&self, id: &str) -> bool {
         self.copies.contains_key(id)
-            && (self.chrome.visible_blocks().iter().any(|n| n.id == id && matches!(n.content(), Some(Content::Mod { .. })))
+            && (self.shown_chrome().visible_blocks().iter().any(|n| n.id == id && matches!(n.content(), Some(Content::Mod { .. })))
                 || self.model.active_tab().is_some_and(|t| t.shown().visible_blocks().iter().any(|n| n.id == id)))
     }
 
@@ -4622,7 +4725,7 @@ impl AppWindow {
     fn focused_path(&self, window: &Window, cx: &App) -> HashSet<String> {
         let mut out = HashSet::new();
         // A mod block in the layout holding the keyboard: its `focus` looks, not the pane's.
-        if let Some(path) = self.focused_block.as_ref().and_then(|b| self.chrome.path_to(b)) {
+        if let Some(path) = self.focused_block.as_ref().and_then(|b| self.shown_chrome().path_to(b)) {
             out.extend(path);
             return out;
         }
@@ -4642,7 +4745,7 @@ impl AppWindow {
     }
 
     fn pane_style(&self) -> Option<&PaneFrame> {
-        self.chrome.visible_blocks().into_iter().find_map(|n| match n.content() {
+        self.shown_chrome().visible_blocks().into_iter().find_map(|n| match n.content() {
             Some(Content::Context { pane, .. }) => pane.as_ref(),
             _ => None,
         })
@@ -4857,7 +4960,7 @@ impl AppWindow {
                         .on_any_mouse_down(cx.listener(move |this, _, _, cx| {
                             // Overlay terminals keep their own focus; chrome blocks share the pane focus API.
                             if this.focused_pane.as_deref() != Some(id.as_str())
-                                && (this.model.tab_of(&id).is_some() || terminal_block(&this.chrome, Some(&id)).is_some())
+                                && (this.model.tab_of(&id).is_some() || terminal_block(this.shown_chrome(), Some(&id)).is_some())
                             {
                                 this.model.focus_pane(&id);
                                 this.focused_pane = Some(id.clone());
@@ -4989,7 +5092,7 @@ impl AppWindow {
     fn separator(&self, n: &Node, axis: Axis, gap: f32, index: usize, rendered_dividers: &mut HashSet<(String, usize)>, cx: &mut Context<Self>) -> AnyElement {
         let row = axis == Axis::Row;
         let zoom = settings::zoom();
-        let resizable = n.resizable();
+        let resizable = self.divider_resizable(n, index);
         let hover_key = (resizable && n.divider.as_ref().is_some_and(|d| d.hover.is_some()))
             .then(|| (n.id.clone(), index));
         let hovered = self.divider_window_hovered && self.drag.is_none()
@@ -5059,11 +5162,19 @@ impl AppWindow {
         }
     }
 
+    fn divider_resizable(&self, node: &Node, index: usize) -> bool {
+        node.resizable()
+            && !node.children().iter().filter(|child| !child.hidden).skip(index).take(2)
+                .any(|child| self.option_binds(&child.id, "size"))
+    }
+
     fn drag_to(&mut self, pos: Point<Pixels>) {
         let Some(d) = &self.drag else { return };
         let (container, index, axis) = (d.container.clone(), d.index, d.axis);
-        let Some(node) = self.find_node_mut(&container).map(|n| n.clone()) else { return };
-        if !node.resizable() { return; }
+        let node = self.shown_chrome().find(&container).cloned()
+            .or_else(|| self.find_node_mut(&container).map(|n| n.clone()));
+        let Some(node) = node else { return };
+        if !self.divider_resizable(&node, index) { return; }
         let shown: Vec<&Node> = node.children().iter().filter(|c| !c.hidden).collect();
         let (Some(a), Some(b)) = (shown.get(index), shown.get(index + 1)) else { return };
         let bounds = self.bounds.borrow();
@@ -5111,6 +5222,7 @@ impl AppWindow {
                 set(children, &b_id, Span::Weight { weight: sum * (total - new_a) / total });
             }
         }
+        self.refresh_option_projection();
     }
 
     fn render_overlays(&self, viewport: Size<Pixels>, rendered_dividers: &mut HashSet<(String, usize)>, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -5678,8 +5790,9 @@ fn dock(root: &mut Node, block: Node, place: &str, wrapper_id: String) {
     let toast = old.toast.take();
     let terminal_menu = old.terminal_menu.take();
     let link_handlers = std::mem::take(&mut old.link_handlers);
-    let children = if first { vec![block, old] } else { vec![old, block] };
-    let mut wrapper = Node::container(wrapper_id, axis, children);
+    let mut wrapper = Node::container(wrapper_id, axis, vec![]);
+    old.move_options_to(&mut wrapper);
+    *wrapper.children_mut().unwrap() = if first { vec![block, old] } else { vec![old, block] };
     wrapper.toast = toast;
     wrapper.terminal_menu = terminal_menu;
     wrapper.link_handlers = link_handlers;
@@ -5868,7 +5981,7 @@ impl Render for AppWindow {
         }
         if let Some(id) = clicked
             && self.focused_pane.as_deref() != Some(id.as_str())
-            && (self.model.tab_of(&id).is_some() || terminal_block(&self.chrome, Some(&id)).is_some())
+            && (self.model.tab_of(&id).is_some() || terminal_block(self.shown_chrome(), Some(&id)).is_some())
         {
             self.model.focus_pane(&id);
             self.focused_pane = Some(id);
@@ -5894,7 +6007,7 @@ impl Render for AppWindow {
         let mut rendered_dividers = HashSet::new();
         let background = c("background");
         let scope = corners::Scope::root(self.chrome.window_blur, background);
-        let tree = self.render_node(&self.chrome, &focused, None, scope, &mut rendered_dividers, cx);
+        let tree = self.render_node(self.shown_chrome(), &focused, None, scope, &mut rendered_dividers, cx);
         let tree = self.window_frame(tree, window, cx);
         let overlays = self.render_overlays(window.viewport_size(), &mut rendered_dividers, cx);
         // GPUI drops a removed handle without sending its hover-leave callback.
@@ -6782,12 +6895,13 @@ export default class Probe extends View {
 }
 "#;
         let source = r#"{"id":"probe","type":"block","content":{"mod":"probe"},"options":{
-            "compact":{"kind":"switch","label":"Compact labels","default":false},
-            "zebra":{"kind":"switch","label":"First written","default":false,"future_field":1},
+            "compact":{"kind":"switch","label":"Compact labels","default":false,"set":{"on":{"probe":{"padding":6}}}},
+            "zebra":{"kind":"switch","label":"First written","default":true,"set":{"on":{"probe":{"radius":3}}},"future_field":1},
             "future":{"kind":"slider","label":"Future control"},
             "apple":{"kind":"switch","label":"Second written","default":false}
         }}"#;
         let (view, cx) = open_window(cx, "probe", probe, serde_json::from_str(source).unwrap());
+        assert_eq!(view.update(cx, |this, _| this.shown_chrome().radius), Some(3.0));
         let read = |cx: &mut gpui::VisualTestContext| {
             cx.run_until_parked();
             assert!(crate::mods::send_command("probe", "read"));
@@ -6833,6 +6947,10 @@ export default class TestSettings extends Settings {
         }));
         assert_eq!(read(cx), serde_json::json!([false, true]));
         assert!(selection(cx));
+        assert_eq!(view.update(cx, |this, _| serde_json::to_value(this.shown_chrome()).unwrap())["padding"], 6.0);
+        assert!(view.update(cx, |this, _| this.chrome.padding.is_none()));
+        assert_eq!(std::fs::read_to_string(super::layout_path("test")).unwrap(),
+            serde_json::from_str::<Value>(source).unwrap().to_string());
         let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         assert_eq!(saved["layouts"]["test"], serde_json::json!({"compact":true,"unused":"preserved"}));
         assert!((saved["zoom"].as_f64().unwrap() - 1.1).abs() < 1e-5);
@@ -6848,6 +6966,8 @@ export default class TestSettings extends Settings {
         let path = super::layout_path("test");
         let mut written: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(written["background"], "accent");
+        assert!(written.get("padding").is_none());
+        assert_eq!(view.update(cx, |this, _| serde_json::to_value(this.shown_chrome()).unwrap())["padding"], 6.0);
         assert_eq!(written["options"]["zebra"]["future_field"], 1);
         assert_eq!(written["options"]["future"]["kind"], "slider");
         let options = written["options"].as_object_mut().unwrap();
@@ -6859,11 +6979,15 @@ export default class TestSettings extends Settings {
         assert!(!settings_order(cx));
 
         let shipped = super::layout_path("main");
-        std::fs::write(&shipped, source).unwrap();
-        cx.update(|window, cx| view.update(cx, |this, cx| this.switch_layout(Some("main"), window, cx)));
+        let shipped_text = source.replace(r#""default":false,"set""#, r#""default":true,"set""#);
+        std::fs::write(&shipped, &shipped_text).unwrap();
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.switch_layout(Some("main"), window, cx);
+            assert_eq!(serde_json::to_value(this.shown_chrome()).unwrap()["padding"], 6.0);
+        }));
         round_trip(cx);
         assert_eq!(view.update(cx, |this, _| serde_json::to_value(&this.chrome).unwrap())["background"], "accent");
-        assert_eq!(std::fs::read_to_string(shipped).unwrap(), source);
+        assert_eq!(std::fs::read_to_string(shipped).unwrap(), shipped_text);
 
         std::fs::write(crate::mods::app_dir().join("layouts/no-options.json"),
             r#"{"id":"probe","type":"block","content":{"mod":"probe"}}"#).unwrap();

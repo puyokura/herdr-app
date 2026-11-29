@@ -2,7 +2,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, InputState, Input, Popup } from "gpui-base";
-import { hc, run, theme, themes, fonts, updates, telemetry, settings, layout, layoutOptions, layouts, shared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window } from "herdr";
+import { hc, run, theme, themes, fonts, updates, telemetry, settings, layout, layoutOptions, unavailableLayoutOptions, layouts, shared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window } from "herdr";
 
 const I = (name) => `frame/settings/${name}.svg`;
 
@@ -363,7 +363,14 @@ export default class Settings extends View {
 
   layoutOptionRows(t) {
     const shown = layout();
-    const entries = Object.entries(shown?.options ?? {}).filter(([, option]) => option.kind === "switch" || option.kind === "choice");
+    const unavailable = unavailableLayoutOptions();
+    const entries = Object.entries(shown?.options ?? {}).flatMap(([key, option]) => {
+      const blocked = Object.hasOwn(unavailable, key) ? unavailable[key] : [];
+      if (option.kind === "switch" && !blocked.length) return [[key, option]];
+      if (option.kind !== "choice") return [];
+      const choices = option.choices.filter(({ value }) => !blocked.includes(value));
+      return choices.length ? [[key, { ...option, choices }]] : [];
+    });
     if (!entries.length) return null;
 
     const name = shared("layout");
@@ -389,7 +396,10 @@ export default class Settings extends View {
         .child(div().text_size(12).text_color(t.muted).child("Only affects this layout.")))
       .child(this.rows(t, entries.map(([key, option]) => {
         const id = `st-opt-${key}`;
-        const value = Object.hasOwn(active, key) ? active[key] : option.default;
+        const saved = Object.hasOwn(active, key) ? active[key] : option.default;
+        const value = option.kind === "choice" && !option.choices.some(({ value }) => saved === value)
+          ? option.default
+          : saved;
         const choose = (value, cx) => change(key, () => value, cx);
         const control = option.kind === "switch"
           ? this.toggle(t, id, value, (_e, cx) => change(key, (saved) => !(typeof saved === "boolean" ? saved : option.default), cx))

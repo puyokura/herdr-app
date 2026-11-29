@@ -115,6 +115,7 @@ import {
   focused,
   layout,
   layoutOptions,
+  unavailableLayoutOptions,
   layouts,
   commands,
   window as herdrWindow,
@@ -443,6 +444,7 @@ export default class KitchenSink extends View {
     void focused();
     void layout();
     void layoutOptions();
+    void unavailableLayoutOptions();
     void layouts();
     void commands();
     void herdrWindow();

@@ -98,6 +98,7 @@ const values: Record<string, any> = {
     if (cmd === "layout.switch") shown.name = args.name;
   },
   layoutOptions: () => ({}),
+  unavailableLayoutOptions: () => ({}),
   shared: () => shown.name,
   appHome: () => "/home",
   notify: (n: any) => { disk.toasts.push(n); },

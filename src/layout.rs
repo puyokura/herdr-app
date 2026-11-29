@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+mod option_sets;
+pub(crate) use option_sets::Projection;
+
 /// What a block shows.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -442,6 +445,7 @@ struct LayoutOptionEntry {
     key: String,
     raw: Value,
     supported: Option<LayoutOption>,
+    sets: option_sets::Sets,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -491,7 +495,12 @@ fn read_options<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Opt
                 } else {
                     None
                 };
-                options.push(LayoutOptionEntry { key, raw, supported });
+                let sets = match (raw.get("set"), &supported) {
+                    (Some(set), Some(option)) => option_sets::Sets::read(set, option)
+                        .map_err(|error| M::Error::custom(format!("option {key:?}: {error}")))?,
+                    _ => option_sets::Sets::default(),
+                };
+                options.push(LayoutOptionEntry { key, raw, supported, sets });
             }
             Ok(Some(LayoutOptions(options)))
         }
@@ -598,6 +607,7 @@ impl<'de> Deserialize<'de> for Node {
         if node.children().iter().any(|child| child.options.is_some()) {
             return Err(serde::de::Error::custom("options are only allowed on the root layout node"));
         }
+        node.validate_option_sets().map_err(serde::de::Error::custom)?;
         Ok(node)
     }
 }
@@ -654,6 +664,17 @@ impl Node {
             Axis::Row => Kind::Row { children },
             Axis::Column => Kind::Column { children },
         })
+    }
+
+    pub(crate) fn validate_option_sets(&self) -> Result<(), String> {
+        for entry in self.option_entries() {
+            entry.sets.validate(self).map_err(|error| format!("option {:?}: {error}", entry.key))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn move_options_to(&mut self, root: &mut Node) {
+        root.options = self.options.take();
     }
 
     pub fn resolve_options(&self, saved: &Value) -> Value {
@@ -815,7 +836,15 @@ impl Node {
 
     /// Removes a composition slot without simplifying the authored layout.
     pub fn remove_slot(&mut self, id: &str) -> Option<Node> {
-        remove_inner(self, id)
+        let removed = remove_inner(self, id)?;
+        if let Some(options) = &mut self.options {
+            for node in removed.walk() {
+                for entry in &mut options.0 {
+                    entry.sets.remove_target(&node.id, &mut entry.raw);
+                }
+            }
+        }
+        Some(removed)
     }
 
     /// Puts `new` beside `target` along `axis` (after it). Reuses the parent

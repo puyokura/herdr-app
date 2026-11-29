@@ -391,6 +391,45 @@ instance state. Only supported declared keys are returned. `layout().options`
 keeps the declarations in file order. A layout with no options
 returns an empty object.
 
+An option can apply `set` to existing nodes by id. A switch uses `"on"`;
+a choice uses its declared values. Values with no entry use the layout
+and its saved clicks:
+
+```json
+"set": {
+  "4": {
+    "main": { "content": { "pane": { "gap": 4 } } },
+    "meter": { "hidden": true }
+  }
+}
+```
+
+A patch can change visibility, size and limits, gap, padding, divider,
+background, border, focus, shadow, radius, corners, and the node's
+cascading theme and font fields. A tab block can set fields in
+`content.pane`, including look fields of an existing pane header.
+Each field replaces its old value. Use `null` to clear an optional field.
+The layout reader rejects unknown or ambiguous node ids, undeclared
+values, invalid field values, and changes to structure or block content.
+
+The selected value takes effect at once. Its fields win over saved clicks
+while it is selected. Show, hide, and resize commands reject changes to
+fields currently set by an option, and affected dividers cannot be dragged.
+Choose a value that leaves a field alone to use the saved click again.
+If several selected options set the same field, the last one in file order
+wins. Changing options writes their values to settings.json. The layout file
+and click state stay separate. `layout()` shows the tree with the options
+applied. A personal `layout.set` round trip preserves the authored values
+of unchanged option-controlled fields.
+
+Values that would reveal missing mods are unavailable in Settings.
+A switch is omitted when either position is unavailable.
+The app uses the default when available, or leaves the patch unapplied.
+The saved preference stays available to `layoutOptions()` and takes effect
+when the mod returns. Mods can read `unavailableLayoutOptions()` for the
+blocked values by key. Older versions that support options but ignore
+`set` show the authored fields and the original option controls.
+
 ### The look: on the layout, cascading
 
 A layout's own look wins; settings.json fills what it leaves unset.

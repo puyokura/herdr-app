@@ -313,6 +313,8 @@ export function layout(): unknown;
  *  applied. Only declared keys of supported kinds are returned.
  *  Live, without reloading the mod. */
 export function layoutOptions(): Record<string, boolean | string>;
+/** Set values the layout cannot show because a mod is missing. Switches use `"on"` and `"off"`. Live. */
+export function unavailableLayoutOptions(): Record<string, string[]>;
 
 /** The names of every layout in layouts/ (main first). */
 export function layouts(): string[];
